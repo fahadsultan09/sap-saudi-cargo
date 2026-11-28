@@ -158,7 +158,7 @@ export default function Desk({ userId, showToast }) {
             onClick={() => setStatusFilter("open")}
           >
             <div className="ref-filter-card-header">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: "#002856" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: "#0f172a" }}>
                 <span>☑ Need Review</span>
               </div>
               <span>→</span>
@@ -205,7 +205,7 @@ export default function Desk({ userId, showToast }) {
             <button
               type="button"
               className={`ref-toggle-btn ${statusFilter === "open" ? "active" : ""}`}
-              style={{ color: statusFilter === "open" ? "#002856" : "#64748b" }}
+              style={{ color: statusFilter === "open" ? "var(--apex-brand)" : "#64748b" }}
               onClick={() => setStatusFilter("open")}
             >
               Open
@@ -213,7 +213,7 @@ export default function Desk({ userId, showToast }) {
             <button
               type="button"
               className={`ref-toggle-btn ${statusFilter === "closed" ? "active" : ""}`}
-              style={{ color: statusFilter === "closed" ? "#002856" : "#64748b" }}
+              style={{ color: statusFilter === "closed" ? "var(--apex-brand)" : "#64748b" }}
               onClick={() => setStatusFilter("closed")}
             >
               Closed
@@ -224,7 +224,7 @@ export default function Desk({ userId, showToast }) {
             <button
               type="button"
               className={`ref-toggle-btn ${viewMode === "table" ? "active" : ""}`}
-              style={{ color: viewMode === "table" ? "#002856" : "#64748b" }}
+              style={{ color: viewMode === "table" ? "var(--apex-brand)" : "#64748b" }}
               onClick={() => setViewMode("table")}
             >
               Table
@@ -232,7 +232,7 @@ export default function Desk({ userId, showToast }) {
             <button
               type="button"
               className={`ref-toggle-btn ${viewMode === "split" ? "active" : ""}`}
-              style={{ color: viewMode === "split" ? "#002856" : "#64748b" }}
+              style={{ color: viewMode === "split" ? "var(--apex-brand)" : "#64748b" }}
               onClick={() => setViewMode("split")}
             >
               Split
@@ -297,7 +297,7 @@ export default function Desk({ userId, showToast }) {
                       <span style={{ fontWeight: 600 }}>{vendor}</span>
                       <span className="ref-notes-badge">Notes</span>
                     </td>
-                    <td style={{ fontWeight: 700, color: "#002856" }}>{amount}</td>
+                    <td style={{ fontWeight: 700, color: "var(--apex-navy, #0f172a)" }}>{amount}</td>
                     <td>
                       <span style={{ fontSize: "0.8rem", color: "#475569", background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
                         {source}
@@ -305,7 +305,7 @@ export default function Desk({ userId, showToast }) {
                     </td>
                     <td style={{ color: "#475569", fontSize: "0.82rem" }}>{station}</td>
                     <td style={{ color: "#475569", fontSize: "0.82rem" }}>{dept}</td>
-                    <td style={{ color: "#002856", fontWeight: 600, fontSize: "0.82rem" }}>{po}</td>
+                    <td style={{ color: "var(--apex-brand, #6366f1)", fontWeight: 600, fontSize: "0.82rem" }}>{po}</td>
                     <td>
                       <span style={{
                         display: "inline-block",
