@@ -63,21 +63,17 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
           </button>
           
           <NavLink to="/" className="ref-brand">
-            <div className="ref-brand-mark">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                <polyline points="2 17 12 22 22 17"></polyline>
-                <polyline points="2 12 12 17 22 12"></polyline>
-              </svg>
-            </div>
+            <img
+              src="/national-foods-logo.svg"
+              alt="National Foods Limited"
+              className="ref-brand-logo-img"
+            />
             <div className="ref-brand-text">
               <span className="ref-brand-title">
-                APEX AP
-                <span style={{ fontSize: "0.65rem", padding: "1px 6px", borderRadius: "4px", background: "rgba(99, 102, 241, 0.2)", color: "#818cf8", fontWeight: 700, border: "1px solid rgba(99, 102, 241, 0.4)" }}>
-                  AI 2.0
-                </span>
+                National Foods
+                <span className="ref-nfl-badge">AP PORTAL</span>
               </span>
-              <span className="ref-brand-sub">AUTONOMOUS INVOICE INTELLIGENCE</span>
+              <span className="ref-brand-sub">AUTONOMOUS INVOICE INTELLIGENCE · S/4HANA</span>
             </div>
           </NavLink>
         </div>
@@ -191,7 +187,7 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
                     <line x1="12" y1="3" x2="12" y2="15"></line>
                   </svg>
                   <span>Intake & Ingestion</span>
-                  <span className="ref-nav-badge-pill">AI 2.0</span>
+                  <span className="ref-nav-badge-pill">NFL AI</span>
                 </NavLink>
               </li>
             </ul>
@@ -265,8 +261,8 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
                   <span className="ref-sync-dot"></span>
                   <span className="ref-sync-title">SAP S/4HANA</span>
                 </div>
-                <div className="ref-sync-detail">3-Way PO Matching Engine</div>
-                <div className="ref-sync-stat">Autonomous Rate: 98.4%</div>
+                <div className="ref-sync-detail">NFL Supply Chain & AP Engine</div>
+                <div className="ref-sync-stat">Autonomous 3-Way Match: 98.4%</div>
               </div>
             </div>
           </aside>
@@ -282,11 +278,13 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
           position: "fixed",
           bottom: "24px",
           right: "24px",
-          background: "#002856",
+          background: "rgba(15, 23, 42, 0.95)",
           color: "#ffffff",
           padding: "12px 20px",
-          borderRadius: "8px",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
+          borderRadius: "10px",
+          border: "1px solid rgba(255, 255, 255, 0.15)",
+          boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
+          backdropFilter: "blur(12px)",
           fontSize: "0.9rem",
           fontWeight: 600,
           zIndex: 9999

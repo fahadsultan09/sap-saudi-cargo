@@ -564,63 +564,63 @@ export default function Review({ userId, onUserChange, showToast }) {
             Edit Fields ({fields.length})
           </button>
 
-          {canProcess(user) && (
-            <button
-              type="button"
-              className="ref-btn-return"
-              onClick={() =>
-                setModal({
-                  kind: "return",
-                  title: "Send back invoice",
-                  label: "Reason for sending back",
-                  placeholder: "e.g. Missing department code or PO correction required",
-                  submitText: "Send Back",
-                  minLength: 3,
-                })
-              }
-            >
-              Send Back
-            </button>
-          )}
-
           {canApprove(user) && (
-            <button
-              type="button"
-              className="ref-btn-reject"
-              onClick={() =>
-                setModal({
-                  kind: "reject",
-                  title: "Reject invoice",
-                  label: "Why is this invoice rejected?",
-                  placeholder: "e.g. Duplicate submission or incorrect billing entity",
-                  submitText: "Reject",
-                  minLength: 3,
-                })
-              }
-            >
-              Reject
-            </button>
-          )}
+            <>
+              <button
+                type="button"
+                className="ref-btn-return"
+                onClick={() =>
+                  setModal({
+                    kind: "return",
+                    title: "Send back invoice",
+                    label: "Reason for sending back",
+                    placeholder: "e.g. Missing department code or PO correction required",
+                    submitText: "Send Back",
+                    minLength: 3,
+                  })
+                }
+              >
+                Send Back
+              </button>
 
-          <button
-            type="button"
-            className="ref-btn-approve"
-            onClick={() =>
-              setModal({
-                kind: "approve",
-                title: "Approve invoice",
-                label: "Comment (optional)",
-                placeholder: "Add an approval note for the audit trail",
-                submitText: "Approve Invoice",
-                minLength: 0,
-              })
-            }
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            Approve
-          </button>
+              <button
+                type="button"
+                className="ref-btn-reject"
+                onClick={() =>
+                  setModal({
+                    kind: "reject",
+                    title: "Reject invoice",
+                    label: "Why is this invoice rejected?",
+                    placeholder: "e.g. Duplicate submission or incorrect billing entity",
+                    submitText: "Reject",
+                    minLength: 3,
+                  })
+                }
+              >
+                Reject
+              </button>
+
+              <button
+                type="button"
+                className="ref-btn-approve"
+                onClick={() =>
+                  setModal({
+                    kind: "approve",
+                    title: "Approve invoice",
+                    label: "Approval comment",
+                    placeholder: "Add an approval note for the audit trail (e.g. Approved for payment)",
+                    submitText: "Approve Invoice",
+                    minLength: 3,
+                  })
+                }
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                Approve
+              </button>
+            </>
+          )}
         </div>
       </footer>
 

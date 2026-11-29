@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiJson } from "../lib/api";
+import { getUser } from "../lib/config";
 import { LIST_REFRESH_MS } from "../lib/constants";
 import "../reference-portal.css";
 
 export default function Home({ userId, showToast }) {
   const navigate = useNavigate();
+  const user = getUser(userId);
   const [cases, setCases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -67,10 +69,10 @@ export default function Home({ userId, showToast }) {
         <div className="ref-hero-top">
           <div>
             <div className="ref-hero-kicker" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
-              <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#10b981", boxShadow: "0 0 8px #10b981" }}></span>
-              <span>AUTONOMOUS AGENT RUNWAY · REAL-TIME OPERATIONS</span>
+              <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#22c55e", boxShadow: "0 0 8px #22c55e" }}></span>
+              <span>NATIONAL FOODS LIMITED · AUTONOMOUS INVOICE RUNWAY</span>
             </div>
-            <h1 className="ref-hero-title">Welcome back, Faizan</h1>
+            <h1 className="ref-hero-title">Welcome back, {user?.name || "Faizan"}</h1>
             <p className="ref-hero-date">
               {new Intl.DateTimeFormat('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}
             </p>
@@ -107,10 +109,10 @@ export default function Home({ userId, showToast }) {
                     style={{
                       padding: "0.5rem 1rem",
                       fontSize: "0.82rem",
-                      fontWeight: period === item ? 600 : 400,
-                      color: period === item ? "#818cf8" : "#cbd5e1",
+                      fontWeight: period === item ? 700 : 400,
+                      color: period === item ? "var(--nfl-gold)" : "#cbd5e1",
                       cursor: "pointer",
-                      background: period === item ? "rgba(99, 102, 241, 0.15)" : "transparent"
+                      background: period === item ? "rgba(245, 158, 11, 0.18)" : "transparent"
                     }}
                     onClick={() => {
                       setPeriod(item);
