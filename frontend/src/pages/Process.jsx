@@ -264,9 +264,9 @@ export default function Process({ showToast }) {
       <div className="ref-hero-card" style={{ marginBottom: "1.75rem", padding: "1.75rem 2rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
-            <div className="ref-hero-eyebrow">WORKSPACE / INTAKE</div>
+            <div className="ref-hero-eyebrow">WORKSPACE / UPLOAD INVOICES</div>
             <h1 className="ref-hero-title" style={{ fontSize: "1.75rem", margin: "0.4rem 0" }}>
-              {caseId ? (fileName || caseRow?.invoice_number || "Processing Case") : "Invoice Intake & Ingestion"}
+              {caseId ? (fileName || caseRow?.invoice_number || "Processing Case") : "Upload Invoices"}
             </h1>
             <p className="ref-hero-sub" style={{ margin: 0 }}>
               {caseId
