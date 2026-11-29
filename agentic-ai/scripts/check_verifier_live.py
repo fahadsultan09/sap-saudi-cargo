@@ -49,7 +49,7 @@ def main() -> int:
                "company_code": args.company_code, "service_entry_sheet": args.ses, "line_items": lines}
 
     result = VerifierMatchingAgent(sap_reader=ODataSAPReader(config)).run(invoice)
-    print(f"\nOVERALL: {result['status']}   reasons: {result['reason_codes'] or '-'}")
+    print(f"\nOVERALL: {result['result']}   reasons: {result['reason_codes'] or '-'}")
     print(f"missing evidence: {result['missing_evidence'] or '-'}\n")
     for name, check in result["checks"].items():
         print(f"[{check['status']:<14}] {name:<9} reasons: {check['reason_codes'] or '-'}")
