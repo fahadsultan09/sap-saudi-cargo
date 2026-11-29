@@ -64,18 +64,22 @@ async def forward(
             if case_id:
                 target_path = f"/api/v1/cases/{case_id}/{action}"
                 body_bytes = json.dumps({"comment": comment}).encode()
-                headers["x-user-role"] = "AP_APPROVER"
+                if headers.get("x-user-role") not in ("AP_APPROVER", "FINANCE_MANAGER"):
+                    headers["x-user-role"] = "FINANCE_MANAGER"
                 headers["content-type"] = "application/json"
         except Exception as e:
             logger.warning("Error transforming /decision call: %s", e)
 
     # Ensure role compatibility for specialized actions
     if any(path.endswith(f"/{act}") for act in ("approve", "return", "reject")):
-        headers["x-user-role"] = "AP_APPROVER"
+        if headers.get("x-user-role") not in ("AP_APPROVER", "FINANCE_MANAGER"):
+            headers["x-user-role"] = "FINANCE_MANAGER"
     elif path.endswith("/fields") and request.method == "PATCH":
-        headers["x-user-role"] = "AP_PROCESSOR"
+        if headers.get("x-user-role") not in ("AP_PROCESSOR", "ADMIN"):
+            headers["x-user-role"] = "AP_PROCESSOR"
     elif path.endswith("/upload") and request.method == "POST":
-        headers["x-user-role"] = "AP_PROCESSOR"
+        if headers.get("x-user-role") not in ("AP_PROCESSOR", "ADMIN"):
+            headers["x-user-role"] = "AP_PROCESSOR"
 
     upstream = await api.forward(
         request.method, target_path, request.url.query, headers, body_bytes

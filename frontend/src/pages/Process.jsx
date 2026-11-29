@@ -264,9 +264,9 @@ export default function Process({ showToast }) {
       <div className="ref-hero-card" style={{ marginBottom: "1.75rem", padding: "1.75rem 2rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
-            <div className="ref-hero-eyebrow">WORKSPACE / INTAKE</div>
+            <div className="ref-hero-eyebrow">WORKSPACE / UPLOAD INVOICES</div>
             <h1 className="ref-hero-title" style={{ fontSize: "1.75rem", margin: "0.4rem 0" }}>
-              {caseId ? (fileName || caseRow?.invoice_number || "Processing Case") : "Invoice Intake & Ingestion"}
+              {caseId ? (fileName || caseRow?.invoice_number || "Processing Case") : "Upload Invoices"}
             </h1>
             <p className="ref-hero-sub" style={{ margin: 0 }}>
               {caseId
@@ -337,13 +337,13 @@ export default function Process({ showToast }) {
                 width: "72px",
                 height: "72px",
                 borderRadius: "20px",
-                background: "linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(59, 130, 246, 0.1) 100%)",
-                border: "1px solid rgba(99, 102, 241, 0.25)",
-                color: "var(--apex-brand)",
+                background: "linear-gradient(135deg, rgba(200, 16, 46, 0.12) 0%, rgba(245, 158, 11, 0.12) 100%)",
+                border: "1px solid rgba(200, 16, 46, 0.25)",
+                color: "var(--nfl-red)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                boxShadow: "0 8px 24px rgba(99, 102, 241, 0.18)",
+                boxShadow: "0 8px 24px rgba(200, 16, 46, 0.18)",
               }}
             >
               <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # for the shared package
 sys.path.insert(0, str(ROOT / "src"))
 
 from api import config as _config  # noqa: F401,E402  (loads config/.env)

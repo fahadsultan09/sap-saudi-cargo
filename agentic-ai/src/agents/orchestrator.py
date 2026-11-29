@@ -62,8 +62,8 @@ class APAgentOrchestrator:
         def record(entry: AgentTrace) -> None:
             trace.append(entry)
             progress({"type": "step", "step": entry.model_dump()})
-            progress(progress_snapshot(classification, extraction, triage, matching, source_verdict, investigation))
-
+            progress(progress_snapshot(classification, extraction, triage, matching, source_verdict))
+        
         overall_start = time.perf_counter()
         classifier_start = time.perf_counter()
         try:
@@ -163,7 +163,7 @@ class APAgentOrchestrator:
         validation = {
             "blocking": blocking,
             "triage_review_reason": triage.get("review_reason"),
-            "finance_rules": triage.get("finance_rules", []),
+            # "finance_rules": triage.get("finance_rules", []),
             "missing_fields": triage.get("missing_fields", []),
             "confidence": triage.get("confidence"),
             "checks": {
@@ -240,7 +240,7 @@ class APAgentOrchestrator:
                         ),
                         summary=(
                             f"PO check returned "
-                            f"{matching.get('match_status', 'UNKNOWN')}."
+                            f"{matching.get('result', 'UNKNOWN')}."
                         ),
                         details={
                             "reason_codes": matching.get("reason_codes", []),
@@ -255,7 +255,7 @@ class APAgentOrchestrator:
                     )
                 )
                 validation["checks"]["po"] = matching.get(
-                    "match_status", "UNKNOWN"
+                    "result", "UNKNOWN"
                 )
                 # Line, SES and duplicate results; checks the reader could not run stay as they were.
                 for name in ("lines", "ses", "duplicate"):
@@ -269,6 +269,7 @@ class APAgentOrchestrator:
                 matching = {
                     "agent": "VERIFIER",
                     "status": "ERROR",
+                    "result": "UNKNOWN",
                     "match_status": "UNKNOWN",
                     "reason_codes": ["VERIFIER_EXECUTION_FAILED"],
                     "error_type": type(exc).__name__,
@@ -357,10 +358,10 @@ class APAgentOrchestrator:
                             "reason": "One or more required fields are missing.",
                         })
 
-                    if matching and matching.get("status") in {"FAIL", "UNKNOWN"}:
+                    if matching and matching.get("result") in {"FAIL", "UNKNOWN"}:
                         rule_results.append({
                             "rule_code": "VERIFIER_PO_MATCH",
-                            "outcome": matching["status"],
+                            "outcome": matching["result"],
                             "reason": ", ".join(
                                 matching.get("reason_codes", [])
                             ) or "PO matching requires review.",
@@ -509,7 +510,7 @@ class APAgentOrchestrator:
         if matching:
             validation["agents"]["verifier"] = {
                 "status": "failed" if matching.get("status") == "ERROR" else "completed",
-                "result": matching.get("match_status", "UNKNOWN"),
+                "result": matching.get("result", "UNKNOWN"),
                 "reason_codes": matching.get("reason_codes", []),
                 "missing_evidence": matching.get("missing_evidence", []),
             }

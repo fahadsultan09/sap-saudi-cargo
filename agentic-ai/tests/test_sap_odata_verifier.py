@@ -74,7 +74,7 @@ def good_sap(**over):
 
 def test_everything_matches_gives_pass():
     result = verifier(good_sap()).run(invoice())
-    assert result["status"] == "PASS", result
+    assert result["result"] == "PASS", result
     assert {k: v["status"] for k, v in result["checks"].items()} == {
         "po": "PASS", "lines": "PASS", "ses": "PASS", "duplicate": "PASS"}
     assert result["evidence"][0]["source"] == "SAP_ODATA"
@@ -83,13 +83,13 @@ def test_everything_matches_gives_pass():
 def test_no_po_number_stops_at_unknown_and_makes_no_sap_call():
     fake = good_sap()
     result = verifier(fake).run(invoice(po_number=""))
-    assert result["status"] == "UNKNOWN" and result["reason_codes"] == ["PO_NUMBER_MISSING"]
+    assert result["result"] == "UNKNOWN" and result["reason_codes"] == ["PO_NUMBER_MISSING"]
     assert fake.requests == []
 
 
 def test_po_unknown_to_sap_is_unknown():
     result = verifier(FakeSAP()).run(invoice())
-    assert result["status"] == "UNKNOWN"
+    assert result["result"] == "UNKNOWN"
     assert result["reason_codes"] == ["SAP_PO_CONTEXT_UNAVAILABLE"]
 
 
@@ -97,7 +97,7 @@ def test_line_amount_not_on_po_fails():
     result = verifier(good_sap()).run(invoice(
         total_amount="100.00", line_items=[{"description": "Gardening", "total_amount": "55.00"}]))
     assert result["checks"]["lines"]["status"] == "FAIL"
-    assert "LINE_NOT_ON_PO" in result["reason_codes"] and result["status"] == "FAIL"
+    assert "LINE_NOT_ON_PO" in result["reason_codes"] and result["result"] == "FAIL"
 
 
 def test_line_over_po_line_value_fails_when_matched_by_text():
@@ -116,12 +116,12 @@ def test_deleted_po_lines_are_ignored():
 def test_invoice_without_lines_is_unknown_not_pass():
     result = verifier(good_sap()).run(invoice(line_items=[]))
     assert result["checks"]["lines"]["reason_codes"] == ["INVOICE_LINES_MISSING"]
-    assert result["status"] == "UNKNOWN"
+    assert result["result"] == "UNKNOWN"
 
 
 def test_ses_not_accepted_fails():
     result = verifier(good_sap(sheets=[sheet(approval="")])).run(invoice())
-    assert result["checks"]["ses"]["reason_codes"] == ["SES_NOT_ACCEPTED"] and result["status"] == "FAIL"
+    assert result["checks"]["ses"]["reason_codes"] == ["SES_NOT_ACCEPTED"] and result["result"] == "FAIL"
 
 
 def test_service_po_without_ses_fails():
@@ -147,7 +147,7 @@ def test_duplicate_invoice_fails():
     fake = good_sap(invoices=[existing])
     result = verifier(fake).run(invoice())
     assert result["checks"]["duplicate"]["reason_codes"] == ["DUPLICATE_INVOICE"]
-    assert result["status"] == "FAIL"
+    assert result["result"] == "FAIL"
     query = [r for r in fake.requests if INV in r.url.path][0].url.params["$filter"]
     assert query == "InvoicingParty eq '1100006' and SupplierInvoiceIDByInvcgParty eq 'INV-1'"
 
@@ -174,7 +174,7 @@ def test_quote_in_invoice_number_is_escaped_in_filter():
                                          (404, "SAP_SERVICE_NOT_FOUND"), (500, "SAP_SERVER_ERROR")])
 def test_sap_errors_become_unknown_never_pass(status, code):
     result = verifier(FakeSAP(status=status)).run(invoice())
-    assert result["status"] == "UNKNOWN" and result["reason_codes"] == [code]
+    assert result["result"] == "UNKNOWN" and result["reason_codes"] == [code]
 
 
 def test_unreachable_sap_is_unknown():
@@ -183,7 +183,7 @@ def test_unreachable_sap_is_unknown():
     cfg = config()
     reader = ODataSAPReader(cfg, client=ODataClient(cfg, transport=httpx.MockTransport(refuse)))
     result = VerifierMatchingAgent(sap_reader=reader).run(invoice())
-    assert result["status"] == "UNKNOWN" and result["reason_codes"] == ["SAP_UNREACHABLE"]
+    assert result["result"] == "UNKNOWN" and result["reason_codes"] == ["SAP_UNREACHABLE"]
 
 
 def test_request_carries_client_json_and_basic_auth_and_no_password_in_url():

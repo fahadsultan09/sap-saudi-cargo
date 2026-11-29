@@ -7,8 +7,7 @@ ALLOWED_EDIT_FIELDS = {
     "total_amount",
     "invoice_date",
     "po_number",
-    "document_type",
-    "invoice_type",
+    "document_type"
 }
 
 REQUIRED_INVOICE_FIELDS = (

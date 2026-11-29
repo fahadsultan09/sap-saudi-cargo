@@ -1,21 +1,28 @@
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
+from shared.statuses import COMPLETED, FAIL, PASS, UNKNOWN
+
+AMOUNT_RE = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+(\.\d+)?$")
 DEFAULT_TOLERANCE = Decimal("0.01")
 # Statuses that do not count towards the overall result.
 NOT_COUNTED = {"NOT_RUN", "NOT_APPLICABLE"}
 
 
 def _decimal(value: Any) -> Decimal | None:
+    """Parse plain or thousands-grouped amounts. Ambiguous formats return None (treated as missing)."""
     if value is None or isinstance(value, bool):
         return None
-    try:
-        number = Decimal(str(value).replace(",", "").strip())
-    except (InvalidOperation, ValueError):
+    text = str(value).strip()
+    if not AMOUNT_RE.match(text):
         return None
-    return number if number.is_finite() else None
+    try:
+        return Decimal(text.replace(",", ""))
+    except InvalidOperation:
+        return None
 
 
 def _text(value: Any) -> str:
@@ -44,11 +51,14 @@ class SAPReadOnlyPort(Protocol):
 
 
 class VerifierMatchingAgent:
-    """VERIFIER recommends PO matching from supplied or read-only SAP evidence.
+    """VERIFIER: checks the invoice against supplied or read-only SAP evidence.
 
     Checks: PO header (supplier, company code, currency, amount), invoice lines against the PO service
-    lines, service entry sheet status, and duplicate invoice. It never approves, changes AP Core case
-    state, or writes to SAP. Missing SAP evidence is UNKNOWN (never PASS). Money uses Decimal.
+    lines, service entry sheet status, and duplicate invoice. Missing evidence is UNKNOWN, never PASS.
+    It never approves, writes to SAP, or changes case state. Money uses Decimal.
+
+    Output follows the shared status vocabulary: `status` = did the step run (completed), `result` =
+    what the check decided (PASS | FAIL | UNKNOWN). `match_status` repeats `result` for older readers.
     """
     name = "VERIFIER"
 
@@ -65,10 +75,8 @@ class VerifierMatchingAgent:
         po_number = _text(invoice.get("po_number"))
         if not po_number:
             reason = ["PO_NUMBER_MISSING"]
-            checks = {name: _result("UNKNOWN", reason, ["po_number"]) for name in ("po", "lines", "ses", "duplicate")}
-            return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": "UNKNOWN",
-                    "match_status": "UNKNOWN", "reason_codes": reason, "recommendation": "manual_review",
-                    "evidence": [], "missing_evidence": ["po_number"], "checks": checks}
+            checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses", "duplicate")}
+            return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks)
 
         observation, failure = sap_observation, None
         if observation is None and self.sap_reader is not None:
@@ -88,7 +96,7 @@ class VerifierMatchingAgent:
             "duplicate": self._check_duplicate(invoice, observation),
         }
         counted = [c["status"] for c in checks.values() if c["status"] not in NOT_COUNTED]
-        status = "FAIL" if "FAIL" in counted else "UNKNOWN" if "UNKNOWN" in counted else "PASS"
+        result = FAIL if FAIL in counted else UNKNOWN if UNKNOWN in counted else PASS
 
         header = checks["po"]
         reasons = list(header["reason_codes"])
@@ -97,25 +105,35 @@ class VerifierMatchingAgent:
         missing: list[str] = []
         for check in checks.values():
             missing += [m for m in check["missing_evidence"] if m not in missing]
-        return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": status,
-                "match_status": status, "reason_codes": reasons,
-                "recommendation": "continue_to_other_checks" if status == "PASS" else "manual_review",
-                "evidence": [{
-                    "source": observation.get("source", "SAP_READ_ONLY_OBSERVATION"),
-                    "po_number": po_number,
-                    "fetched_at": observation.get("fetched_at"),
-                    "snapshot_hash": observation.get("snapshot_hash"),
-                }],
-                "missing_evidence": missing, "po_number": po_number, "checks": checks}
+        evidence = [{
+            "source": observation.get("source", "SAP_READ_ONLY_OBSERVATION"),
+            "po_number": po_number,
+            "fetched_at": observation.get("fetched_at"),
+            "snapshot_hash": observation.get("snapshot_hash"),
+        }]
+        return self._output(result, reasons, missing, po_number, evidence, checks)
 
     def _without_context(self, po_number: str, reasons: list[str], missing: list[str],
                          failure: dict[str, Any] | None = None) -> dict[str, Any]:
-        cause = failure or _result("UNKNOWN", reasons, missing)
-        checks = {name: _result("UNKNOWN", reasons, missing) for name in ("po", "lines", "ses", "duplicate")}
-        checks["po"] = cause
-        return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": "UNKNOWN",
-                "match_status": "UNKNOWN", "reason_codes": reasons, "recommendation": "manual_review",
-                "evidence": [], "missing_evidence": missing, "po_number": po_number, "checks": checks}
+        checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses", "duplicate")}
+        checks["po"] = failure or _result(UNKNOWN, reasons, missing)
+        return self._output(UNKNOWN, reasons, missing, po_number, [], checks)
+
+    def _output(self, result: str, reason_codes: list[str], missing: list[str], po_number: str,
+                evidence: list[dict[str, Any]], checks: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "agent": self.name,
+            "status": COMPLETED,
+            "result": result,
+            "match_status": result,  # alias of `result` for readers not yet moved to the shared vocabulary
+            "decision_class": "DETERMINISTIC",
+            "reason_codes": reason_codes,
+            "missing_evidence": missing,
+            "recommendation": "continue_to_other_checks" if result == PASS else "manual_review",
+            "evidence": evidence,
+            "po_number": po_number,
+            "checks": checks,
+        }
 
     # ------------------------------------------------------------------ PO header
     def _check_header(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
@@ -146,7 +164,9 @@ class VerifierMatchingAgent:
         elif invoice_amount > po_amount + self.tolerance:
             reasons.append("INVOICE_EXCEEDS_PO_AVAILABLE_AMOUNT")
 
-        status = "FAIL" if reasons else "UNKNOWN" if missing else "PASS"
+        if not observation.get("fetched_at"):
+            missing.append("fetched_at")
+        status = FAIL if reasons else UNKNOWN if missing else PASS
         return _result(status, reasons, missing, **({"skipped_checks": skipped} if skipped else {}))
 
     # ------------------------------------------------------------------ line level

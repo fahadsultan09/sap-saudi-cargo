@@ -28,7 +28,7 @@ COLUMNS = [
     "dox_job_id", "dox_status", "dox_raw_path",
     "invoice_number", "invoice_date", "supplier_name", "po_number",
     "total_amount", "currency",
-    "triage_document_type", "invoice_type",
+    "triage_document_type",
     "triage_confidence", "review_required", "review_reason", "missing_fields",
     "error", "duration_s",
 ]
@@ -165,7 +165,6 @@ def row_from_result(result: dict[str, Any]) -> dict[str, Any]:
         "total_amount": h.get("total_amount"),
         "currency": h.get("currency"),
         "triage_document_type": result.get("document_type"),
-        "invoice_type": result.get("invoice_type"),
         "triage_confidence": round(result.get("confidence") or 0.0, 3),
         "review_required": result.get("review_required"),
         "review_reason": result.get("review_reason"),

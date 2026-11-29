@@ -5,7 +5,7 @@ from agents.plumb import PlumbReconciliationAgent
 
 def test_verifier_returns_unknown_when_sap_evidence_is_missing():
     result = VerifierMatchingAgent().run({"po_number": "450001", "supplier_id": "V1"})
-    assert result["status"] == "UNKNOWN"
+    assert result["result"] == "UNKNOWN"
     assert result["recommendation"] == "manual_review"
 
 
@@ -14,8 +14,8 @@ def test_verifier_matches_only_with_complete_consistent_evidence():
         {"po_number": "450001", "supplier_id": "V1", "company_code": "1000", "currency": "SAR", "total_amount": "100.00"},
         {"supplier_id": "V1", "company_code": "1000", "currency": "SAR", "available_amount": "125.00", "snapshot_hash": "abc", "fetched_at": "2026-10-16T10:00:00Z"},
     )
-    assert result["status"] == "PASS"
-    assert result["decision_class"] == "MODEL_JUDGEMENT"
+    assert result["result"] == "PASS"
+    assert result["decision_class"] == "DETERMINISTIC"
 
 
 def test_verifier_fails_supplier_mismatch():
@@ -23,7 +23,7 @@ def test_verifier_fails_supplier_mismatch():
         {"po_number": "450001", "supplier_id": "V1", "company_code": "1000", "currency": "SAR", "total_amount": "100"},
         {"supplier_id": "V2", "company_code": "1000", "currency": "SAR", "available_amount": "125"},
     )
-    assert result["status"] == "FAIL"
+    assert result["result"] == "FAIL"
     assert "SUPPLIER_MISMATCH" in result["reason_codes"]
 
 
@@ -78,6 +78,6 @@ def test_orchestrator_can_run_extended_agents_when_context_is_provided():
     })
     names = [entry.agent for entry in result.agent_trace]
     assert "VERIFIER" in names and "RECONCILER" in names and "PLUMB" in names
-    assert result.matching["status"] == "UNKNOWN"
+    assert result.matching["result"] == "UNKNOWN"
     assert result.investigation["status"] == "NEEDS_INVESTIGATION"
     assert result.reconciliation["matches"][0]["status"] == "UNMATCHED"

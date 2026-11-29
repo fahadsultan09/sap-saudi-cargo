@@ -10,8 +10,9 @@ function headers(extra = {}) {
 }
 
 function base() {
-  return String(config.apiBaseUrl || "").replace(/\/$/, "");
+  return String(config.apiBaseUrl || "").replace(/\/+$/, "");
 }
+
 
 async function parseBody(response) {
   try {
