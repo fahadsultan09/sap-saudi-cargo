@@ -1,0 +1,51 @@
+.nf-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 44px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: opacity 0.6s ease, visibility 0.6s;
+}
+.nf-loader.nf-done { opacity: 0; visibility: hidden; }
+
+.nf-loader img {
+  width: min(62vw, 340px);
+  height: auto;
+  display: block;
+  animation: nf-enter 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+             nf-breathe 2.4s ease-in-out 0.9s infinite;
+}
+
+.nf-bar {
+  width: min(46vw, 220px);
+  height: 4px;
+  border-radius: 4px;
+  background: #222;
+  overflow: hidden;
+}
+.nf-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #d9232b, #ef7d2d, #fcd432, #6e2a6c);
+  transition: width 0.35s ease-out;
+}
+
+@keyframes nf-enter {
+  from { opacity: 0; transform: scale(0.88); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes nf-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.035); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-loader img { animation: none; }
+  .nf-bar i { transition: none; }
+}

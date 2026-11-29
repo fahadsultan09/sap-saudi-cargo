@@ -32,7 +32,6 @@ class FakeRules:
     def run(self, *, file_name, classification, converted):
         return {
             "document_type": "INVOICE",
-            "invoice_type": "OTHER",
             "review_required": True,
             "review_reason": "Required fields need review",
             "missing_fields": ["invoice_number"],
