@@ -1942,8 +1942,8 @@ body {
 }
 
 .ref-btn-approve {
-  background: var(--nfl-gradient-red);
-  color: #ffffff;
+  background: var(--nfl-gradient-red, linear-gradient(135deg, #a50d24 0%, #c8102e 60%, #e31837 100%));
+  color: #ffffff !important;
   border: none;
   padding: 0.65rem 1.45rem;
   border-radius: 10px;
@@ -1958,7 +1958,9 @@ body {
 }
 .ref-btn-approve:hover {
   transform: translateY(-1px);
+  background: linear-gradient(135deg, #8f0b1f 0%, #b00d27 60%, #c8102e 100%);
   box-shadow: 0 6px 20px rgba(200, 16, 46, 0.55);
+  color: #ffffff !important;
 }
 
 .ref-btn-return {
