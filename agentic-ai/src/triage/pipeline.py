@@ -263,21 +263,24 @@ def validate_extraction(state: dict[str, Any]) -> dict[str, Any]:
 
     rules: list[dict[str, Any]] = []
     for name in REQUIRED_FIELDS:
-        missing = name in missing_required
-        rules.append(_rule(
-            f"REQUIRED_FIELD:{name}", f"{name} must be present",
-            "Missing" if missing else "Present",
-            "FAIL" if missing else "PASS", blocking=True,
-        ))
         conf = known.get(name)
-        if conf is None:
-            rules.append(_rule(f"FIELD_CONFIDENCE:{name}", f"Confidence of {name} (advisory)",
-                               "Not reported", "UNKNOWN", blocking=False))
-        else:
-            rules.append(_rule(f"FIELD_CONFIDENCE:{name}", f"Confidence of {name} (advisory)",
-                               f"{conf:.2f}",
-                               "WARNING" if conf < MIN_REQUIRED_FIELD_CONFIDENCE else "PASS",
-                               blocking=False))
+        is_missing = name in missing_required
+        is_low = conf is not None and conf < MIN_REQUIRED_FIELD_CONFIDENCE
+        rules.append({
+            "rule_id": f"FIELD:{name}",
+            "description": f"{name} must be present and confidently extracted",
+            "present": {
+                "observed": "Missing" if is_missing else "Present",
+                "outcome": "FAIL" if is_missing else "PASS",
+                "blocking": True,
+            },
+            "confidence": {
+                "observed": None if conf is None else round(conf, 4),
+                "outcome": "UNKNOWN" if conf is None else ("WARNING" if is_low else "PASS"),
+                "blocking": False,
+            },
+        })
+
 
     if overall is None:
         rules.append(_rule("OVERALL_CONFIDENCE", f"Overall confidence at least {MIN_CONFIDENCE_THRESHOLD}",

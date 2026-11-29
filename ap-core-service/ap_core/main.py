@@ -217,6 +217,9 @@ async def upload_invoice(
             )
 
         sha = digest.hexdigest()
+        
+        print(f"Computed SHA-256: {sha} for file: {filename}, size: {size} bytes")
+        
         stamp = now()
         case_id = str(uuid.uuid4())
         storage_key = f"{document_id}.pdf"
@@ -226,6 +229,9 @@ async def upload_invoice(
             existing = c.execute(
                 "SELECT * FROM cases WHERE sha256=?", (sha,)
             ).fetchone()
+            
+            print(f"Existing case: {existing}")
+            
             if existing:
                 event(
                     c,
@@ -333,6 +339,7 @@ def register_upload(req: RegisterUpload):
     case_id = str(uuid.uuid4())
     with transaction() as c:
         existing = c.execute("SELECT * FROM cases WHERE sha256=?", (sha,)).fetchone()
+        print(f"Existing case: {existing}")
         if existing:
             event(
                 c,
