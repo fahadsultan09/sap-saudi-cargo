@@ -305,7 +305,7 @@ export default function Desk({ userId, showToast }) {
                     </td>
                     <td style={{ color: "#475569", fontSize: "0.82rem" }}>{station}</td>
                     <td style={{ color: "#475569", fontSize: "0.82rem" }}>{dept}</td>
-                    <td style={{ color: "var(--apex-brand, #6366f1)", fontWeight: 600, fontSize: "0.82rem" }}>{po}</td>
+                    <td style={{ color: "var(--nfl-red, #c8102e)", fontWeight: 600, fontSize: "0.82rem" }}>{po}</td>
                     <td>
                       <span style={{
                         display: "inline-block",
@@ -313,21 +313,21 @@ export default function Desk({ userId, showToast }) {
                         borderRadius: "9999px",
                         fontSize: "0.74rem",
                         fontWeight: 700,
-                        backgroundColor: item.status === "APPROVED" ? "rgba(16, 185, 129, 0.12)" : "#fef3c7",
-                        color: item.status === "APPROVED" ? "var(--apex-emerald, #10b981)" : "#8a5300",
+                        backgroundColor: item.status === "APPROVED" ? "rgba(21, 128, 61, 0.12)" : "#fef3c7",
+                        color: item.status === "APPROVED" ? "var(--nfl-green, #15803d)" : "#8a5300",
                       }}>
                         {item.status || "NEEDS_REVIEW"}
                       </span>
                     </td>
                     <td>
-                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: court === "AP" ? "var(--apex-emerald, #10b981)" : "#64748b" }}>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: court === "AP" ? "var(--nfl-green, #15803d)" : "#64748b" }}>
                         {court}
                       </span>
                     </td>
                     <td>
                       <Link
                         to={`/cases/${invId}?back=%2Fworklist&backLabel=Back+to+Invoices`}
-                        style={{ color: "var(--apex-brand, #6366f1)", fontWeight: 700, fontSize: "0.82rem", textDecoration: "none" }}
+                        style={{ color: "var(--nfl-red, #c8102e)", fontWeight: 700, fontSize: "0.82rem", textDecoration: "none" }}
                       >
                         Open ›
                       </Link>
