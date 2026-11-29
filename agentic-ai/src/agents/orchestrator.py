@@ -211,6 +211,10 @@ class APAgentOrchestrator:
                 invoice_fields.get("gross_amount") or ""
             )
 
+        # The extracted lines live beside invoice_source, not inside it; the VERIFIER's line check needs them.
+        if not invoice_fields.get("line_items"):
+            invoice_fields["line_items"] = converted.get("line_items") or []
+
         document_type = classification.get("document_type")
         sap_observation = context.get("sap_observation")
         
@@ -235,7 +239,7 @@ class APAgentOrchestrator:
                             (time.perf_counter() - started) * 1000
                         ),
                         summary=(
-                            f"PO matching returned "
+                            f"PO check returned "
                             f"{matching.get('match_status', 'UNKNOWN')}."
                         ),
                         details={
@@ -243,12 +247,23 @@ class APAgentOrchestrator:
                             "missing_evidence": matching.get(
                                 "missing_evidence", []
                             ),
+                            "checks": {
+                                name: check.get("status")
+                                for name, check in matching.get("checks", {}).items()
+                            },
                         },
                     )
                 )
                 validation["checks"]["po"] = matching.get(
                     "match_status", "UNKNOWN"
                 )
+                # Line, SES and duplicate results; checks the reader could not run stay as they were.
+                for name in ("lines", "ses", "duplicate"):
+                    status = (matching.get("checks", {}).get(name) or {}).get("status")
+                    if status and status not in {"NOT_RUN", "NOT_APPLICABLE"}:
+                        validation["checks"][name] = status
+                    elif status == "NOT_APPLICABLE":
+                        validation["checks"][name] = "NOT_APPLICABLE"
             except Exception as exc:
                 logger.exception("VERIFIER failed for %s", file_name)
                 matching = {
@@ -484,6 +499,20 @@ class APAgentOrchestrator:
         validation["agent_flow_duration_ms"] = int(
             (time.perf_counter() - overall_start) * 1000
         )
+        validation["agents"] = {
+            "finance_rules": {
+                "review_required": triage.get("review_required"),
+                "review_reason": triage.get("review_reason"),
+                "confidence": triage.get("confidence"),
+            },
+        }
+        if matching:
+            validation["agents"]["verifier"] = {
+                "status": "failed" if matching.get("status") == "ERROR" else "completed",
+                "result": matching.get("match_status", "UNKNOWN"),
+                "reason_codes": matching.get("reason_codes", []),
+                "missing_evidence": matching.get("missing_evidence", []),
+            }
         validation["matching"] = matching
         validation["investigation"] = investigation
         validation["reconciliation"] = reconciliation    

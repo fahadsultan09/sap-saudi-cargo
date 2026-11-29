@@ -16,6 +16,7 @@ from agents.source_check import SourceCheckAgent
 from agents.verifier import VerifierMatchingAgent
 from integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
 from integrations.excel_sap_reader import ExcelSAPReadOnlyReader
+from integrations.sap_odata import ODataConfig, ODataSAPReader
 
 
 logger = logging.getLogger("ap_workflow")
@@ -452,8 +453,11 @@ def build_agent_run() -> tuple[APAgentOrchestrator, dict[str, Any] | None]:
     if AGENT_MODE not in {"mock", "sap"}:
         return APAgentOrchestrator(), None
     po_reader = ExcelSAPReadOnlyReader()
+    # Live SAP OData for the VERIFIER when SAP_ODATA_ENABLED=true; otherwise the Excel exports as before.
+    odata_config = ODataConfig.from_env()
+    verifier_reader = ODataSAPReader(odata_config) if odata_config.enabled else po_reader
     sap_agents = {
-        "verifier": VerifierMatchingAgent(sap_reader=po_reader),
+        "verifier": VerifierMatchingAgent(sap_reader=verifier_reader),
         "source_check": SourceCheckAgent(po_reader, ExcelSAPFinanceReader()),
     }
     if AGENT_MODE == "mock":
