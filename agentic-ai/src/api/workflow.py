@@ -45,7 +45,7 @@ def _set_status(
             invoice_number=COALESCE(?, invoice_number), supplier_name=COALESCE(?, supplier_name),
             company_code=COALESCE(?, company_code), currency=COALESCE(?, currency),
             total_amount=COALESCE(?, total_amount), invoice_date=COALESCE(?, invoice_date),
-            po_number=COALESCE(?, po_number), document_type=COALESCE(?, document_type), invoice_type=COALESCE(?, invoice_type),
+            po_number=COALESCE(?, po_number), document_type=COALESCE(?, document_type),
             extracted_fields_json=?, line_items_json=?, validation_json=?, updated_at=?, version=version+1 WHERE id=?""",
             (
                 status,
@@ -60,7 +60,6 @@ def _set_status(
                 fields.get("invoice_date"),
                 fields.get("po_number"),
                 fields.get("document_type"),
-                fields.get("invoice_type"),
                 json_dump(fields.get("extracted_header_fields", fields)),
                 json_dump(fields.get("line_items", [])),
                 json_dump(validation or {}),
@@ -99,41 +98,37 @@ def _set_status(
 
 
 def _find_business_duplicate(case_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
-    """Return a review signal for a matching supplier/invoice/company identity."""
+    """Return a review signal for a matching supplier and invoice number."""
     invoice_number = str(fields.get("invoice_number") or "").strip().casefold()
-    company_code = str(fields.get("company_code") or "").strip().casefold()
     supplier_id = str(fields.get("supplier_id") or "").strip().casefold()
     supplier_name = str(fields.get("supplier_name") or "").strip().casefold()
-    if not invoice_number or not company_code or not (supplier_id or supplier_name):
+    if not invoice_number or not (supplier_id or supplier_name):
         return None
     if supplier_id:
         sql = """SELECT id, status, invoice_number, supplier_id, supplier_name, company_code, currency, total_amount
                  FROM ap_cases WHERE id <> ?
                  AND LOWER(TRIM(COALESCE(invoice_number, ''))) = ?
-                 AND LOWER(TRIM(COALESCE(company_code, ''))) = ?
                  AND LOWER(TRIM(COALESCE(supplier_id, ''))) = ?
                  AND status <> 'REJECTED' ORDER BY created_at ASC LIMIT 1"""
-        params = (case_id, invoice_number, company_code, supplier_id)
+        params = (case_id, invoice_number, supplier_id)
     else:
         sql = """SELECT id, status, invoice_number, supplier_id, supplier_name, company_code, currency, total_amount
                  FROM ap_cases WHERE id <> ?
                  AND LOWER(TRIM(COALESCE(invoice_number, ''))) = ?
-                 AND LOWER(TRIM(COALESCE(company_code, ''))) = ?
                  AND LOWER(TRIM(COALESCE(supplier_name, ''))) = ?
                  AND status <> 'REJECTED' ORDER BY created_at ASC LIMIT 1"""
-        params = (case_id, invoice_number, company_code, supplier_name)
+        params = (case_id, invoice_number, supplier_name)
     with connect() as conn:
         row = conn.execute(sql, params).fetchone()
     if row is None:
         return None
     return {
         "matched_case_id": row["id"], "matched_case_status": row["status"],
-        "match_basis": "supplier_invoice_number_company_code",
+        "match_basis": "supplier_invoice_number",
         "invoice_number": row["invoice_number"], "supplier_id": row["supplier_id"],
         "supplier_name": row["supplier_name"], "company_code": row["company_code"],
         "currency": row["currency"], "total_amount": row["total_amount"],
     }
-
 
 def _build_workflow_report(
     *,
@@ -509,7 +504,6 @@ def process_case(case_id: str) -> None:
         fields["extracted_header_fields"] = result.get("extracted_header_fields", {})
         fields["line_items"] = result.get("line_items", [])
         fields["document_type"] = result.get("document_type")
-        fields["invoice_type"] = result.get("invoice_type")
 
         validation = dict(agent_result.validation)
         validation["agent_mode"] = AGENT_MODE
@@ -537,7 +531,13 @@ def process_case(case_id: str) -> None:
 
         # The current orchestrator does not expose field-level confidence
         # scores. Keep this False until those scores are implemented.
-        critical_fields_confident = False
+        REQUIRED = ("invoice_number", "invoice_date", "supplier_name", "total_amount", "currency")
+        flags = result.get("field_flags") or {}
+        critical_fields_confident = all(
+            (flags.get(f) or {}).get("confidence_reported")
+            and not (flags.get(f) or {}).get("is_low_confidence")
+            for f in REQUIRED
+        )
 
         # Do not assume unimplemented vendor, PO, or tax checks succeeded.
         required_checks = ("vendor", "po", "tax", "duplicate")

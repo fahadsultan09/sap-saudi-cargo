@@ -129,7 +129,6 @@ def init_db() -> None:
             invoice_date TEXT,
             po_number TEXT,
             document_type TEXT,
-            invoice_type TEXT,
             extracted_fields_json TEXT NOT NULL DEFAULT '{}',
             line_items_json TEXT NOT NULL DEFAULT '[]',
             validation_json TEXT NOT NULL DEFAULT '{}',

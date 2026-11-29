@@ -1,11 +1,25 @@
 export const config = {
-  apiBaseUrl: typeof window !== "undefined" && window.location.port === "8080" ? "" : "http://127.0.0.1:8000",
+  // Use the same origin as the frontend/Gateway.
+  apiBaseUrl: "",
+
   users: [
-    { id: "faizan", name: "Processor", role: "AP_PROCESSOR", roleLabel: "Processor" },
-    { id: "sara", name: "Approver", role: "FINANCE_MANAGER", roleLabel: "Approver" },
+    {
+      id: "faizan",
+      name: "Processor",
+      role: "AP_PROCESSOR",
+      roleLabel: "Processor",
+    },
+    {
+      id: "sara",
+      name: "Approver",
+      role: "FINANCE_MANAGER",
+      roleLabel: "Approver",
+    },
   ],
+
   currentUserId: "faizan",
 };
+
 
 const STORAGE_KEY = "ap-console-user";
 

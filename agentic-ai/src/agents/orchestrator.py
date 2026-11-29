@@ -62,8 +62,8 @@ class APAgentOrchestrator:
         def record(entry: AgentTrace) -> None:
             trace.append(entry)
             progress({"type": "step", "step": entry.model_dump()})
-            progress(progress_snapshot(classification, extraction, triage, matching, source_verdict, investigation))
-
+            progress(progress_snapshot(classification, extraction, triage, matching, source_verdict))
+        
         overall_start = time.perf_counter()
         classifier_start = time.perf_counter()
         try:
@@ -163,7 +163,7 @@ class APAgentOrchestrator:
         validation = {
             "blocking": blocking,
             "triage_review_reason": triage.get("review_reason"),
-            "finance_rules": triage.get("finance_rules", []),
+            # "finance_rules": triage.get("finance_rules", []),
             "missing_fields": triage.get("missing_fields", []),
             "confidence": triage.get("confidence"),
             "checks": {
