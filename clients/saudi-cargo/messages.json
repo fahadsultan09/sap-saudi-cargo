@@ -1,0 +1,1532 @@
+{
+  "version": 1,
+  "source": "Message-Catalog-aligned.xlsx",
+  "messages": [
+    {
+      "code": "CLASSIFIER_DONE",
+      "agent": "CLASSIFIER",
+      "type": "success",
+      "technical": "Classified document as {document_type}.",
+      "message": "Document classified as {document_type}."
+    },
+    {
+      "code": "CLASSIFIER_FAILED",
+      "agent": "CLASSIFIER",
+      "type": "error",
+      "technical": "Classification failed: {error_type}.",
+      "message": "Document classification failed: {error_type}."
+    },
+    {
+      "code": "CLASSIFIER_RUN_ABORTED",
+      "agent": "CLASSIFIER",
+      "type": "error",
+      "technical": "CLASSIFIER classification failed: {error_type}",
+      "message": "Document classification failed: {error_type}."
+    },
+    {
+      "code": "CLASSIFIER_MOCK_MODE",
+      "agent": "CLASSIFIER",
+      "type": "info",
+      "technical": "MOCK MODE: filename heuristic only; verify the document manually.",
+      "message": "Test Mode: Classified by filename only. Please verify the document manually."
+    },
+    {
+      "code": "DOCTYPE_BY_AI",
+      "agent": "CLASSIFIER",
+      "type": "info",
+      "technical": "Document type: {doc_type} (AI classification)",
+      "message": "Document type identified as {doc_type} (via AI classification)."
+    },
+    {
+      "code": "DOCTYPE_BY_KEYWORD",
+      "agent": "CLASSIFIER",
+      "type": "info",
+      "technical": "Document type: {doc_type} (keyword fallback)",
+      "message": "Document type identified as {doc_type} (via keyword matching)."
+    },
+    {
+      "code": "DOCTYPE_AI_FAILED",
+      "agent": "CLASSIFIER",
+      "type": "warning",
+      "technical": "AI classification failed ({reason}); using keyword fallback.",
+      "message": "AI classification was unsuccessful ({reason}); switched to keyword matching."
+    },
+    {
+      "code": "DOCTYPE_AI_UNRECOGNIZED",
+      "agent": "CLASSIFIER",
+      "type": "warning",
+      "technical": "AI classification '{ai_type}' is not recognized; using keyword fallback.",
+      "message": "AI classification '{ai_type}' was not recognized; switched to keyword matching."
+    },
+    {
+      "code": "DOCTYPE_KEYWORD_OTHER",
+      "agent": "CLASSIFIER",
+      "type": "warning",
+      "technical": "Keyword fallback: {note}; document treated as other.",
+      "message": "Keyword matching ({note}) could not identify a specific type; categorized as \"Other.\""
+    },
+    {
+      "code": "DOCTYPE_RULES_UNAVAILABLE",
+      "agent": "CLASSIFIER",
+      "type": "warning",
+      "technical": "keyword rules unavailable ({error_type})",
+      "message": "Keyword classification rules are currently unavailable ({error_type})."
+    },
+    {
+      "code": "DOCTYPE_UNKNOWN",
+      "agent": "CLASSIFIER",
+      "type": "error",
+      "technical": "Document type could not be determined",
+      "message": "The document type could not be determined."
+    },
+    {
+      "code": "DOCTYPE_NOT_INVOICE",
+      "agent": "CLASSIFIER",
+      "type": "warning",
+      "technical": "Document type '{doc_type}' is not an invoice or credit note; not sent to invoice extraction",
+      "message": "Document type '{doc_type}' is not an invoice or credit note and was skipped for invoice extraction."
+    },
+    {
+      "code": "DOCTYPE_ELIGIBLE",
+      "agent": "CLASSIFIER",
+      "type": "success",
+      "technical": "Document type '{doc_type}' is eligible for invoice processing.",
+      "message": "Document type '{doc_type}' is eligible for invoice processing."
+    },
+    {
+      "code": "DOCTYPE_NOT_ELIGIBLE",
+      "agent": "CLASSIFIER",
+      "type": "info",
+      "technical": "Document type '{doc_type}' is not eligible for invoice processing.",
+      "message": "Document type '{doc_type}' is not eligible for invoice processing."
+    },
+    {
+      "code": "SCANNER_DONE",
+      "agent": "SCANNER",
+      "type": "success",
+      "technical": "Extraction completed with {engine}.",
+      "message": "Data extraction completed using {engine}."
+    },
+    {
+      "code": "SCANNER_DEFAULT_DONE",
+      "agent": "SCANNER",
+      "type": "info",
+      "technical": "Extraction step completed.",
+      "message": "Data extraction completed."
+    },
+    {
+      "code": "SCANNER_SKIPPED_NOT_INVOICE",
+      "agent": "SCANNER",
+      "type": "info",
+      "technical": "CLASSIFIER classified document as {kind}; SCANNER only processes invoices and credit notes.",
+      "message": "Document was classified as {kind}. Only invoices and credit notes can be processed for data extraction."
+    },
+    {
+      "code": "SCANNER_FILE_NOT_FOUND",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Document file was not found.",
+      "message": "The document file could not be found."
+    },
+    {
+      "code": "SCANNER_UNSUPPORTED_FILE",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Unsupported file type {suffix}.",
+      "message": "File type '{suffix}' is not supported."
+    },
+    {
+      "code": "SCANNER_FILE_EMPTY",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Document file is empty.",
+      "message": "The uploaded document file is empty."
+    },
+    {
+      "code": "SCANNER_FILE_TOO_LARGE",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Document file exceeds the size limit.",
+      "message": "The document file exceeds the maximum allowed size limit."
+    },
+    {
+      "code": "SCANNER_TIMEOUT",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Document AI did not finish within {seconds} seconds.",
+      "message": "Document extraction timed out after {seconds} seconds."
+    },
+    {
+      "code": "SCANNER_JOB_STATUS",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Document AI job ended with status {status}.",
+      "message": "Document extraction ended with status: {status}."
+    },
+    {
+      "code": "SCANNER_ENGINE_NOT_MAPPING",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Extraction engine returned a non-mapping job.",
+      "message": "The extraction service returned an unexpected response format."
+    },
+    {
+      "code": "SCANNER_ENGINE_FAILED",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Extraction engine could not process the document.",
+      "message": "The extraction service could not process this document."
+    },
+    {
+      "code": "SCANNER_ENGINE_ERROR",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Extraction engine error.",
+      "message": "An error occurred in the data extraction service."
+    },
+    {
+      "code": "SCANNER_BAD_FORMAT",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Extraction result did not match the pipeline format.",
+      "message": "The extracted data format did not match system requirements."
+    },
+    {
+      "code": "SCANNER_CONVERSION_ERROR",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Result conversion error.",
+      "message": "Failed to process the extracted document data."
+    },
+    {
+      "code": "SCANNER_FAILED",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Extraction failed: {error_type}.",
+      "message": "Data extraction failed: {error_type}."
+    },
+    {
+      "code": "SCANNER_RUN_ABORTED",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "SCANNER extraction failed: {error_type}",
+      "message": "Data extraction failed: {error_type}."
+    },
+    {
+      "code": "SCANNER_MOCK_DONE",
+      "agent": "SCANNER",
+      "type": "info",
+      "technical": "MOCK MODE: extraction adapter exercised, no values fabricated.",
+      "message": "Test Mode: Extraction simulated; no data values were generated."
+    },
+    {
+      "code": "SCANNER_MOCK_SKIPPED",
+      "agent": "SCANNER",
+      "type": "info",
+      "technical": "MOCK MODE: extraction skipped for {kind}.",
+      "message": "Test Mode: Data extraction skipped for {kind}."
+    },
+    {
+      "code": "RULES_DONE",
+      "agent": "FINANCE_RULES",
+      "type": "success",
+      "technical": "Deterministic triage rules evaluated the classified and extracted document.",
+      "message": "Automated business rules have been evaluated for this document."
+    },
+    {
+      "code": "RULES_FAILED",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "Rule evaluation failed: {error_type}.",
+      "message": "Business rule evaluation failed: {error_type}."
+    },
+    {
+      "code": "RULES_RUN_ABORTED",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "Finance rules failed: {error_type}",
+      "message": "Finance validation rules failed: {error_type}."
+    },
+    {
+      "code": "RULE_FIELD_PRESENT",
+      "agent": "FINANCE_RULES",
+      "type": "info",
+      "technical": "{field} must be present and confidently extracted",
+      "message": "{field} is required and must be clearly legible."
+    },
+    {
+      "code": "RULE_OVERALL_CONFIDENCE",
+      "agent": "FINANCE_RULES",
+      "type": "info",
+      "technical": "Overall confidence at least {threshold}",
+      "message": "Overall extraction confidence must be at least {threshold}."
+    },
+    {
+      "code": "RULE_LINE_ITEMS",
+      "agent": "FINANCE_RULES",
+      "type": "info",
+      "technical": "At least one line item",
+      "message": "At least one line item is required."
+    },
+    {
+      "code": "RULE_PO_ADVISORY",
+      "agent": "FINANCE_RULES",
+      "type": "info",
+      "technical": "{field} should be present (advisory)",
+      "message": "{field} is recommended (optional)."
+    },
+    {
+      "code": "REVIEW_MISSING_REQUIRED",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "Missing required fields: {fields}",
+      "message": "Missing required fields: {fields}."
+    },
+    {
+      "code": "REVIEW_NO_CONFIDENCE",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Extraction reported no confidence scores",
+      "message": "No extraction confidence scores were reported for this document."
+    },
+    {
+      "code": "REVIEW_LOW_OVERALL_CONFIDENCE",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "Overall confidence {overall} below threshold {threshold}",
+      "message": "Overall extraction confidence ({overall}) is below the required threshold ({threshold})."
+    },
+    {
+      "code": "REVIEW_NO_LINE_ITEMS",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "No line items extracted",
+      "message": "No line items could be extracted from the document."
+    },
+    {
+      "code": "REVIEW_LOW_FIELD_CONFIDENCE",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Low-confidence fields: {fields}",
+      "message": "The following fields had low reading confidence and need verification: {fields}."
+    },
+    {
+      "code": "REVIEW_CONFIDENCE_NOT_REPORTED",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Confidence not reported for: {fields}",
+      "message": "Reading confidence scores were not available for: {fields}."
+    },
+    {
+      "code": "REVIEW_CONFLICTING_VALUES",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Conflicting values for: {fields} (highest-confidence value kept)",
+      "message": "Multiple conflicting values were detected for {fields}; the highest-confidence value was retained."
+    },
+    {
+      "code": "REVIEW_CONFIDENCE_CLAMPED",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Confidence out of range and clamped: {fields}",
+      "message": "Confidence scores for {fields} were adjusted to fit valid system bounds."
+    },
+    {
+      "code": "REVIEW_ADVISORY_MISSING",
+      "agent": "FINANCE_RULES",
+      "type": "info",
+      "technical": "Advisory fields missing: {fields}",
+      "message": "Recommended fields missing: {fields}."
+    },
+    {
+      "code": "REVIEW_REQUIRED",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Review required: {reason}",
+      "message": "Manual review required: {reason}."
+    },
+    {
+      "code": "RULE_RESULT_MISSING_FIELDS",
+      "agent": "FINANCE_RULES",
+      "type": "error",
+      "technical": "One or more required fields are missing.",
+      "message": "One or more required fields are missing."
+    },
+    {
+      "code": "RULE_RESULT_REVIEW",
+      "agent": "FINANCE_RULES",
+      "type": "warning",
+      "technical": "Finance rules require review.",
+      "message": "Manual review is required based on finance validation rules."
+    },
+    {
+      "code": "POLICY_MANUAL_BY_CONFIG",
+      "agent": "REVIEW_POLICY",
+      "type": "info",
+      "technical": "Manual review is required by configuration.",
+      "message": "Manual review is required based on current system settings."
+    },
+    {
+      "code": "POLICY_NOT_CLASSIFIED",
+      "agent": "REVIEW_POLICY",
+      "type": "error",
+      "technical": "Document is not confidently classified as an invoice or credit note.",
+      "message": "The document could not be confidently identified as an invoice or credit note."
+    },
+    {
+      "code": "POLICY_CONFIDENCE_INVALID",
+      "agent": "REVIEW_POLICY",
+      "type": "warning",
+      "technical": "Classification confidence is missing or invalid.",
+      "message": "Document classification confidence is missing or invalid."
+    },
+    {
+      "code": "POLICY_CONFIDENCE_LOW",
+      "agent": "REVIEW_POLICY",
+      "type": "warning",
+      "technical": "Confidence {score} is below the {threshold} threshold.",
+      "message": "Confidence score ({score}) is below the required threshold ({threshold})."
+    },
+    {
+      "code": "POLICY_REQUIRED_FIELDS",
+      "agent": "REVIEW_POLICY",
+      "type": "error",
+      "technical": "One or more required fields are missing.",
+      "message": "One or more required fields are missing."
+    },
+    {
+      "code": "POLICY_CRITICAL_FIELDS",
+      "agent": "REVIEW_POLICY",
+      "type": "warning",
+      "technical": "One or more critical extracted fields need verification.",
+      "message": "One or more critical extracted fields require manual verification."
+    },
+    {
+      "code": "POLICY_FINANCE_FAILED",
+      "agent": "REVIEW_POLICY",
+      "type": "error",
+      "technical": "Finance validation did not pass.",
+      "message": "Finance validation checks did not pass."
+    },
+    {
+      "code": "POLICY_DUPLICATE_FAILED",
+      "agent": "REVIEW_POLICY",
+      "type": "error",
+      "technical": "Duplicate check did not pass.",
+      "message": "The duplicate invoice check did not pass."
+    },
+    {
+      "code": "POLICY_PASSED",
+      "agent": "REVIEW_POLICY",
+      "type": "success",
+      "technical": "Configured confidence and validation requirements passed.",
+      "message": "All confidence and validation requirements passed."
+    },
+    {
+      "code": "VERIFIER_DONE",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "PO check returned {result}.",
+      "message": "Purchase order check completed: {result}."
+    },
+    {
+      "code": "VERIFIER_FAILED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "PO matching failed: {error_type}.",
+      "message": "Purchase order matching failed: {error_type}."
+    },
+    {
+      "code": "STEP_LABEL_FIRST_APPROVAL",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "First approval",
+      "message": "First Approval"
+    },
+    {
+      "code": "STEP_LABEL_PO_LOOKUP",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "PO lookup",
+      "message": "Purchase Order Lookup"
+    },
+    {
+      "code": "STEP_LABEL_PO_REQUEST",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "PO request",
+      "message": "Purchase Order Request"
+    },
+    {
+      "code": "STEP_LABEL_PO_HEADER",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "PO details",
+      "message": "Purchase Order Details"
+    },
+    {
+      "code": "STEP_LABEL_LINE_MATCHING",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "G/L & matching",
+      "message": "General Ledger & Matching"
+    },
+    {
+      "code": "STEP_LABEL_SES_LOOKUP",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "SES lookup",
+      "message": "Service Entry Sheet Lookup"
+    },
+    {
+      "code": "STEP_LABEL_SES_REQUEST",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "SES request",
+      "message": "Service Entry Sheet Request"
+    },
+    {
+      "code": "STEP_LABEL_DUPLICATE_CHECK",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "Duplicate check",
+      "message": "Duplicate Check"
+    },
+    {
+      "code": "STEP_FIRST_APPROVAL_NOT_IMPLEMENTED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "The approval matrix is not connected yet.",
+      "message": "The approval matrix is not yet configured."
+    },
+    {
+      "code": "STEP_PO_FOUND",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "PO {po_number} found in SAP.",
+      "message": "Purchase order {po_number} was found in SAP."
+    },
+    {
+      "code": "STEP_PO_NOT_FOUND",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "PO {po_number} was not found in SAP.",
+      "message": "Purchase order {po_number} was not found in SAP."
+    },
+    {
+      "code": "STEP_PO_LOOKUP_INCOMPLETE",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "PO lookup did not complete: {reason}.",
+      "message": "Purchase order lookup could not be completed: {reason}."
+    },
+    {
+      "code": "STEP_PO_REQUEST_NOT_NEEDED",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "No request to the Operations department is needed.",
+      "message": "No action is required from the Operations department."
+    },
+    {
+      "code": "STEP_PO_REQUEST_NEEDED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "The PO is not in SAP: a request to the Operations department is needed.",
+      "message": "Purchase order not found in SAP; a request to the Operations department is required."
+    },
+    {
+      "code": "STEP_PO_REQUEST_UNKNOWN",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "Not checked: the PO lookup did not complete.",
+      "message": "Not checked because the purchase order lookup did not complete."
+    },
+    {
+      "code": "STEP_PO_HEADER_OK",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "Supplier, currency and amount agree with the PO.",
+      "message": "Supplier, currency, and amount match the purchase order."
+    },
+    {
+      "code": "STEP_PO_HEADER_COMPANY_SKIPPED",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "Company code was not compared.",
+      "message": "Company code was not included in the comparison."
+    },
+    {
+      "code": "STEP_LINES_OK",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "{matched} of {total} invoice lines matched PO service lines.",
+      "message": "{matched} of {total} invoice line items matched purchase order service lines."
+    },
+    {
+      "code": "STEP_SES_ACCEPTED",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "Service entry sheet {sheet} is accepted.",
+      "message": "Service Entry Sheet {sheet} has been approved."
+    },
+    {
+      "code": "STEP_SES_NOT_REQUIRED",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "No service entry sheet is required for this PO.",
+      "message": "No Service Entry Sheet is required for this purchase order."
+    },
+    {
+      "code": "STEP_SES_REQUEST_NOT_NEEDED",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "No request is needed.",
+      "message": "No further request is required."
+    },
+    {
+      "code": "STEP_SES_REQUEST_NEEDED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "A request for an accepted service entry sheet is needed.",
+      "message": "An approved Service Entry Sheet is required before proceeding."
+    },
+    {
+      "code": "STEP_SES_REQUEST_UNKNOWN",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "Not checked: {reason}.",
+      "message": "Not checked: {reason}."
+    },
+    {
+      "code": "STEP_DUPLICATE_NONE",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "No invoice with this vendor and reference exists in SAP.",
+      "message": "No existing invoice with this vendor and reference number was found in SAP."
+    },
+    {
+      "code": "STEP_DUPLICATE_FOUND",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "Failed: the invoice already exists in SAP ({existing}).",
+      "message": "Duplicate check failed: This invoice already exists in SAP ({existing})."
+    },
+    {
+      "code": "STEP_GENERIC_FAILED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "Failed: {reason}.",
+      "message": "Check failed: {reason}."
+    },
+    {
+      "code": "STEP_GENERIC_NOT_CHECKED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "Not checked: {reason}.",
+      "message": "Not checked: {reason}."
+    },
+    {
+      "code": "STEP_NOT_RUN",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "Not run for this SAP data source.",
+      "message": "Check was not run for this SAP data source."
+    },
+    {
+      "code": "PO_NUMBER_MISSING",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the invoice has no PO number",
+      "message": "The purchase order (PO) number is missing from the invoice."
+    },
+    {
+      "code": "SAP_PO_CONTEXT_UNAVAILABLE",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "no SAP data source answered for this PO",
+      "message": "Purchase order details could not be retrieved from SAP at this time."
+    },
+    {
+      "code": "PO_NOT_FOUND_IN_SAP",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the PO is not in SAP",
+      "message": "The referenced purchase order could not be found in SAP."
+    },
+    {
+      "code": "SAP_UNREACHABLE",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "SAP could not be reached",
+      "message": "Unable to connect to SAP. Please try again later."
+    },
+    {
+      "code": "SAP_AUTH_FAILED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "SAP rejected the user name or password",
+      "message": "SAP authentication failed. Please verify the system credentials."
+    },
+    {
+      "code": "SAP_NOT_AUTHORIZED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the SAP user is not authorized for this service",
+      "message": "The SAP user account does not have permission to access this service."
+    },
+    {
+      "code": "SAP_SERVICE_NOT_FOUND",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the SAP service was not found",
+      "message": "The requested SAP service could not be found."
+    },
+    {
+      "code": "SAP_REQUEST_REJECTED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "SAP rejected the request",
+      "message": "SAP rejected the validation request."
+    },
+    {
+      "code": "SAP_SERVER_ERROR",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "SAP reported a server error",
+      "message": "SAP encountered an internal server error while processing the request."
+    },
+    {
+      "code": "SAP_ODATA_NOT_CONFIGURED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the SAP OData service is not configured",
+      "message": "The SAP integration service is not properly configured."
+    },
+    {
+      "code": "SAP_RESPONSE_INVALID",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "SAP returned an unreadable answer",
+      "message": "Received an invalid or unreadable response from SAP."
+    },
+    {
+      "code": "SUPPLIER_MISMATCH",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the supplier differs from the PO",
+      "message": "The supplier on the invoice does not match the purchase order."
+    },
+    {
+      "code": "COMPANY_CODE_MISMATCH",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the company code differs from the PO",
+      "message": "The company code on the invoice does not match the purchase order."
+    },
+    {
+      "code": "CURRENCY_MISMATCH",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the currency differs from the PO",
+      "message": "The invoice currency does not match the purchase order currency."
+    },
+    {
+      "code": "INVOICE_EXCEEDS_PO_AVAILABLE_AMOUNT",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the invoice amount is above the PO amount",
+      "message": "The total invoice amount exceeds the available balance on the purchase order."
+    },
+    {
+      "code": "PO_HAS_NO_SERVICE_LINES",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the PO has no service lines",
+      "message": "The referenced purchase order does not contain any service lines."
+    },
+    {
+      "code": "INVOICE_LINES_MISSING",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the invoice has no line items",
+      "message": "No line items were found on the invoice."
+    },
+    {
+      "code": "LINE_AMOUNT_MISSING",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "an invoice line has no amount",
+      "message": "One or more invoice line items are missing an amount."
+    },
+    {
+      "code": "LINE_NOT_ON_PO",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "an invoice line matches no PO service line",
+      "message": "One or more invoice line items do not match any service line on the purchase order."
+    },
+    {
+      "code": "LINE_EXCEEDS_PO_LINE",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "an invoice line is above its PO service line",
+      "message": "An invoice line item amount exceeds the remaining amount on its corresponding purchase order line."
+    },
+    {
+      "code": "NO_SERVICE_ENTRY_SHEET",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "no service entry sheet exists",
+      "message": "No Service Entry Sheet exists for this purchase order."
+    },
+    {
+      "code": "SES_NOT_FOUND",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the referenced service entry sheet does not exist",
+      "message": "The referenced Service Entry Sheet could not be found in SAP."
+    },
+    {
+      "code": "SES_NOT_ACCEPTED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the service entry sheet is not accepted",
+      "message": "The Service Entry Sheet has not been approved yet."
+    },
+    {
+      "code": "DUPLICATE_INVOICE",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the invoice already exists in SAP",
+      "message": "This invoice has already been recorded in SAP."
+    },
+    {
+      "code": "SUPPLIER_ID_MISSING_FOR_DUPLICATE_CHECK",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the vendor number is missing",
+      "message": "The vendor number is missing, which is required to check for duplicate invoices."
+    },
+    {
+      "code": "INVOICE_NUMBER_MISSING_FOR_DUPLICATE_CHECK",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the invoice number is missing",
+      "message": "The invoice number is missing, which is required to check for duplicate invoices."
+    },
+    {
+      "code": "SRC_DONE_ERROR",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "The SAP data check could not run: {error_type}.",
+      "message": "The SAP data check could not be completed: {error_type}."
+    },
+    {
+      "code": "SRC_PO_NOT_FOUND",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "PO {po_number} was not found in the SAP purchase order data.",
+      "message": "Purchase order {po_number} could not be found in SAP."
+    },
+    {
+      "code": "SRC_NO_PO_ON_INVOICE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "There is no PO number on the invoice, so it could not be checked against SAP.",
+      "message": "No purchase order number was found on the invoice to verify against SAP."
+    },
+    {
+      "code": "SRC_DIFFERENCES_FOUND",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "{count} difference(s) in invoice fields has/have been found.",
+      "message": "{count} discrepancy(ies) found between the invoice and SAP records."
+    },
+    {
+      "code": "SRC_INCOMPLETE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "Could not fully check against SAP; missing: {missing}.",
+      "message": "Unable to complete full SAP verification due to missing information: {missing}."
+    },
+    {
+      "code": "SRC_ALL_MATCH",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "All invoice fields match the SAP data; the approver can approve right away.",
+      "message": "All invoice fields match SAP records; ready for immediate approval."
+    },
+    {
+      "code": "SRC_PO_EXISTS",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "PO {po_number} exists in SAP.",
+      "message": "Purchase order {po_number} is verified in SAP."
+    },
+    {
+      "code": "SRC_PO_DELETED",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "PO {po_number} is marked as deleted in SAP.",
+      "message": "Purchase order {po_number} is marked as deleted in SAP."
+    },
+    {
+      "code": "SRC_SUPPLIER_NOT_ON_INVOICE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "The invoice shows no supplier name or number.",
+      "message": "Neither a supplier name nor vendor number was found on the invoice."
+    },
+    {
+      "code": "SRC_SUPPLIER_NOT_IN_MASTER",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "The PO's supplier {supplier_id} is not in the SAP supplier master.",
+      "message": "Supplier {supplier_id} from the purchase order does not exist in the SAP supplier master data."
+    },
+    {
+      "code": "SRC_SUPPLIER_DIFFERS",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "In SAP the PO's supplier is {sap_supplier}; the invoice is from {invoice_supplier}.",
+      "message": "Supplier mismatch: SAP lists {sap_supplier} on the purchase order, whereas the invoice lists {invoice_supplier}."
+    },
+    {
+      "code": "SRC_SUPPLIER_MATCHES",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The supplier matches the PO's supplier {sap_supplier}.",
+      "message": "Supplier matches the purchase order ({sap_supplier})."
+    },
+    {
+      "code": "SRC_SUPPLIER_BLOCKED",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "The supplier is {blocks} in SAP.",
+      "message": "The supplier account is currently marked as {blocks} in SAP."
+    },
+    {
+      "code": "SRC_SUPPLIER_ACTIVE",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The supplier is active in SAP.",
+      "message": "The supplier account is active in SAP."
+    },
+    {
+      "code": "SRC_FIELD_NOT_ON_INVOICE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "The invoice shows no {label}.",
+      "message": "{label} is missing from the invoice."
+    },
+    {
+      "code": "SRC_FIELD_NOT_IN_SAP",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "SAP has no {label} for this PO.",
+      "message": "No {label} is recorded in SAP for this purchase order."
+    },
+    {
+      "code": "SRC_FIELD_MATCHES",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "{label} matches the PO ({sap_value}).",
+      "message": "{label} matches the purchase order ({sap_value})."
+    },
+    {
+      "code": "SRC_FIELD_DIFFERS",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "In SAP the {label} is {sap_value}; the invoice says {invoice_value}.",
+      "message": "{label} mismatch: SAP records {sap_value}, whereas the invoice states {invoice_value}."
+    },
+    {
+      "code": "SRC_AMOUNT_NOT_ON_INVOICE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "The invoice shows no amount.",
+      "message": "No total amount was found on the invoice."
+    },
+    {
+      "code": "SRC_AMOUNT_NOT_IN_SAP",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "The PO's net value is not available in the SAP data.",
+      "message": "The purchase order's net value is unavailable in SAP."
+    },
+    {
+      "code": "SRC_AMOUNT_MATCHES",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The invoice {basis} matches the PO net value ({sap_value}).",
+      "message": "The invoice {basis} matches the purchase order net value ({sap_value})."
+    },
+    {
+      "code": "SRC_AMOUNT_DIFFERS",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "In SAP the PO net value is {sap_value}; the invoice {basis} is {invoice_value}{difference}.",
+      "message": "Amount mismatch: The purchase order net value in SAP is {sap_value}, while the invoice {basis} is {invoice_value}{difference}."
+    },
+    {
+      "code": "SRC_DATE_NOT_ON_INVOICE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "The invoice shows no date.",
+      "message": "No invoice date was found on the document."
+    },
+    {
+      "code": "SRC_DATE_BEFORE_PO",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "The invoice is dated {invoice_date}, before the PO was created ({po_date}).",
+      "message": "Date discrepancy: The invoice date ({invoice_date}) is earlier than the purchase order creation date ({po_date})."
+    },
+    {
+      "code": "SRC_DATE_AFTER_PO",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The invoice is dated after the PO ({po_date}).",
+      "message": "The invoice date is valid and follows the purchase order creation date ({po_date})."
+    },
+    {
+      "code": "SRC_SES_NOT_ACCEPTED",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "Service entry sheet(s) {sheets} are not accepted in SAP.",
+      "message": "Service Entry Sheet(s) {sheets} have not yet been approved in SAP."
+    },
+    {
+      "code": "SRC_SES_ACCEPTED",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The service entry sheets for this PO are accepted in SAP.",
+      "message": "All Service Entry Sheets for this purchase order are approved in SAP."
+    },
+    {
+      "code": "SRC_GR_MISSING",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "No goods receipt in SAP for PO line(s) {lines}.",
+      "message": "No goods receipt has been posted in SAP for purchase order line(s) {lines}."
+    },
+    {
+      "code": "SRC_GR_POSTED",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "Goods receipts are posted in SAP for every PO line that needs one.",
+      "message": "Goods receipts are posted in SAP for all required purchase order lines."
+    },
+    {
+      "code": "SRC_GL_EXIST",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The PO's GL accounts exist in SAP.",
+      "message": "All General Ledger (G/L) accounts on the purchase order are valid in SAP."
+    },
+    {
+      "code": "SRC_GL_NOT_IN_CHART",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "GL account {account} is not in the SAP chart of accounts",
+      "message": "General Ledger (G/L) account {account} does not exist in the SAP chart of accounts."
+    },
+    {
+      "code": "SRC_GL_BLOCKED",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "GL account {account} is blocked or marked for deletion in SAP",
+      "message": "General Ledger (G/L) account {account} is blocked or marked for deletion in SAP."
+    },
+    {
+      "code": "SRC_CC_EXIST",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "The PO's cost centers exist in SAP.",
+      "message": "All cost centers on the purchase order are valid in SAP."
+    },
+    {
+      "code": "SRC_CC_NOT_IN_SAP",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "Cost center {cost_center} is not in SAP",
+      "message": "Cost center {cost_center} could not be found in SAP."
+    },
+    {
+      "code": "SRC_CC_INVALID",
+      "agent": "SOURCE_CHECK",
+      "type": "error",
+      "technical": "Cost center {cost_center} is no longer valid in SAP",
+      "message": "Cost center {cost_center} is expired or no longer valid in SAP."
+    },
+    {
+      "code": "SRC_BANK_NONE",
+      "agent": "SOURCE_CHECK",
+      "type": "warning",
+      "technical": "SAP has no bank account on file for this supplier.",
+      "message": "No bank account details are on file in SAP for this supplier."
+    },
+    {
+      "code": "SRC_BANK_ON_FILE",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "SAP has {count} bank account(s) on file for this supplier.",
+      "message": "SAP has {count} bank account(s) on file for this supplier."
+    },
+    {
+      "code": "SRC_LABEL_PURCHASE_ORDER",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Purchase order",
+      "message": "Purchase Order"
+    },
+    {
+      "code": "SRC_LABEL_SUPPLIER",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Supplier",
+      "message": "Supplier"
+    },
+    {
+      "code": "SRC_LABEL_SUPPLIER_STATUS",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Supplier status",
+      "message": "Supplier Status"
+    },
+    {
+      "code": "SRC_LABEL_COMPANY_CODE",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Company code",
+      "message": "Company Code"
+    },
+    {
+      "code": "SRC_LABEL_CURRENCY",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Currency",
+      "message": "Currency"
+    },
+    {
+      "code": "SRC_LABEL_NET_AMOUNT",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Net amount",
+      "message": "Net Amount"
+    },
+    {
+      "code": "SRC_LABEL_AMOUNT",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Amount",
+      "message": "Amount"
+    },
+    {
+      "code": "SRC_LABEL_INVOICE_DATE",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Invoice date",
+      "message": "Invoice Date"
+    },
+    {
+      "code": "SRC_LABEL_SERVICE_ENTRY_SHEET",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Service entry sheet",
+      "message": "Service Entry Sheet"
+    },
+    {
+      "code": "SRC_LABEL_GOODS_RECEIPT",
+      "agent": "SOURCE_CHECK",
+      "type": "info",
+      "technical": "Goods receipt",
+      "message": "Goods Receipt"
+    },
+    {
+      "code": "RECON_DONE",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "Investigation status: {status}.",
+      "message": "Investigation status: {status}."
+    },
+    {
+      "code": "RECON_FAILED",
+      "agent": "RECONCILER",
+      "type": "error",
+      "technical": "Investigation failed: {error_type}.",
+      "message": "Automated investigation failed: {error_type}."
+    },
+    {
+      "code": "RECON_LIMITATION",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "Only supplied evidence was examined; this output does not authorize approval or posting.",
+      "message": "Review based solely on provided evidence; this result does not authorize invoice approval or SAP posting."
+    },
+    {
+      "code": "RECON_NO_REASON",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "No reason supplied",
+      "message": "No reason provided."
+    },
+    {
+      "code": "RECON_PO_MATCH_FINDING",
+      "agent": "RECONCILER",
+      "type": "warning",
+      "technical": "PO matching requires review.",
+      "message": "Purchase order matching requires manual review."
+    },
+    {
+      "code": "FOLLOWUP_REVIEW_DISCREPANCY",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "review_discrepancy",
+      "message": "Review Discrepancy"
+    },
+    {
+      "code": "FOLLOWUP_OBTAIN_MISSING_EVIDENCE",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "obtain_missing_evidence",
+      "message": "Obtain Missing Evidence"
+    },
+    {
+      "code": "FOLLOWUP_FETCH_SAP_OBSERVATIONS",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "fetch_read_only_sap_observations",
+      "message": "Retrieve SAP Data"
+    },
+    {
+      "code": "FOLLOWUP_HUMAN_FIELD_REVIEW",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "request_human_field_review",
+      "message": "Request Manual Field Review"
+    },
+    {
+      "code": "FINDING_TRIAGE_REVIEW_REQUIRED",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "TRIAGE_REVIEW_REQUIRED",
+      "message": "Triage review is required."
+    },
+    {
+      "code": "FINDING_REQUIRED_FIELDS_MISSING",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "REQUIRED_FIELDS_MISSING",
+      "message": "Required fields are missing."
+    },
+    {
+      "code": "FINDING_VERIFIER_PO_MATCH",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "VERIFIER_PO_MATCH",
+      "message": "Purchase Order Match Verification"
+    },
+    {
+      "code": "FINDING_SAP_DATA_CHECK",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "SAP_DATA_CHECK",
+      "message": "SAP Data Verification"
+    },
+    {
+      "code": "FINDING_MISSING_FIELD",
+      "agent": "RECONCILER",
+      "type": "info",
+      "technical": "MISSING_FIELD",
+      "message": "Missing Field"
+    },
+    {
+      "code": "PLUMB_DONE",
+      "agent": "PLUMB",
+      "type": "success",
+      "technical": "Payment reconciliation candidates generated; no financial state changed.",
+      "message": "Potential payment matches identified; no financial records have been updated."
+    },
+    {
+      "code": "PLUMB_FAILED",
+      "agent": "PLUMB",
+      "type": "error",
+      "technical": "Reconciliation failed: {error_type}.",
+      "message": "Payment reconciliation failed: {error_type}."
+    },
+    {
+      "code": "PLUMB_MATCH",
+      "agent": "PLUMB",
+      "type": "success",
+      "technical": "Unique exact reference, currency and amount match; reconciliation still requires AP Core confirmation.",
+      "message": "Exact match found for reference, currency, and amount; awaiting Accounts Payable confirmation."
+    },
+    {
+      "code": "PLUMB_AMBIGUOUS",
+      "agent": "PLUMB",
+      "type": "warning",
+      "technical": "Multiple posted items satisfy the supplied match keys.",
+      "message": "Multiple posted items match the provided invoice details; manual selection required."
+    },
+    {
+      "code": "PLUMB_NO_MATCH",
+      "agent": "PLUMB",
+      "type": "warning",
+      "technical": "No exact match using invoice reference, currency and amount.",
+      "message": "No exact match found using the invoice reference, currency, and amount."
+    },
+    {
+      "code": "CORE_REQUIRED_PRESENT",
+      "agent": "AP_CORE",
+      "type": "success",
+      "technical": "All required invoice fields are present.",
+      "message": "All required invoice fields are present."
+    },
+    {
+      "code": "CORE_MISSING_FIELDS",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Missing fields: {fields}",
+      "message": "Missing fields: {fields}."
+    },
+    {
+      "code": "CORE_REVIEW_NEEDED",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "Required fields or validations need human review.",
+      "message": "Required fields or validation checks require manual review."
+    },
+    {
+      "code": "CORE_AWAITING_APPROVAL",
+      "agent": "AP_CORE",
+      "type": "success",
+      "technical": "Required fields present; awaiting independent approval.",
+      "message": "All required fields are verified; awaiting independent approval."
+    },
+    {
+      "code": "CORE_POTENTIAL_DUPLICATE",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Potential duplicate invoice; compare with matched case.",
+      "message": "Potential duplicate invoice detected; please compare with the matched case."
+    },
+    {
+      "code": "CORE_PAYMENT_BLOCKED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Payment blocked · {reasons}",
+      "message": "Payment blocked: {reasons}."
+    },
+    {
+      "code": "CORE_EXC_MISSING_FIELDS",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Missing required fields: {fields}",
+      "message": "Missing required fields: {fields}."
+    },
+    {
+      "code": "CORE_EXC_SOURCE_CHECK",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "SAP source checks require review",
+      "message": "SAP source data checks require manual review."
+    },
+    {
+      "code": "CORE_EXC_PO_MATCH",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Purchase order matching requires review",
+      "message": "Purchase order matching requires manual review."
+    },
+    {
+      "code": "CORE_EXC_INVESTIGATION",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Investigation requires manual review",
+      "message": "Automated investigation requires manual review."
+    },
+    {
+      "code": "CORE_EXC_CHECK_PROBLEM",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "{check}: {value}",
+      "message": "{check}: {value}"
+    },
+    {
+      "code": "CORE_EXC_COMPARISON_PROBLEM",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "{label}: {result}",
+      "message": "{label}: {result}"
+    },
+    {
+      "code": "CORE_EXC_LOW_CONFIDENCE",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "Critical fields below reading confidence threshold",
+      "message": "Critical fields fell below the required reading confidence threshold."
+    },
+    {
+      "code": "CORE_EXC_AGENT_FAILED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Automated check failed",
+      "message": "Automated validation check failed."
+    },
+    {
+      "code": "CORE_PROCESSING_FAILED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF.",
+      "message": "Automatic processing failed. Please open the invoice from the dashboard and enter the details manually from the PDF."
+    },
+    {
+      "code": "CORE_REOPENED",
+      "agent": "AP_CORE",
+      "type": "info",
+      "technical": "Reopened for review after correction.",
+      "message": "Reopened for review following manual corrections."
+    },
+    {
+      "code": "CORE_REVIEWED",
+      "agent": "AP_CORE",
+      "type": "success",
+      "technical": "Reviewed by processor; awaiting independent approval.",
+      "message": "Reviewed by processor; awaiting independent approval."
+    },
+    {
+      "code": "CORE_REEXTRACTION",
+      "agent": "AP_CORE",
+      "type": "info",
+      "technical": "Processor requested a new extraction and validation run.",
+      "message": "Processor initiated a fresh data extraction and validation run."
+    },
+    {
+      "code": "CORE_APPROVED_NO_POSTING",
+      "agent": "AP_CORE",
+      "type": "info",
+      "technical": "Approved. SAP posting is not enabled in this AP Core build.",
+      "message": "Invoice approved. (Note: Automated SAP posting is currently disabled in this environment.)"
+    },
+    {
+      "code": "CORE_UPLOAD_REGISTERED",
+      "agent": "AP_CORE",
+      "type": "success",
+      "technical": "PDF stored and case/work item registered.",
+      "message": "Document saved and processing work item created."
+    },
+    {
+      "code": "CORE_UPLOAD_DUPLICATE",
+      "agent": "AP_CORE",
+      "type": "info",
+      "technical": "Existing case returned; no second work item created.",
+      "message": "Matched to an existing case; no duplicate work item was created."
+    },
+    {
+      "code": "BLOCK_REQUIRED_FIELDS_MISSING",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "required fields missing",
+      "message": "Required Fields Missing"
+    },
+    {
+      "code": "BLOCK_TRIAGE_REVIEW_REQUIRED",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "triage review required",
+      "message": "Triage Review Required"
+    },
+    {
+      "code": "BLOCK_EXTRACTION_NOT_COMPLETED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "extraction not completed",
+      "message": "Data extraction is not yet complete."
+    },
+    {
+      "code": "BLOCK_SOURCE_DATA_MISMATCH",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "source data mismatch",
+      "message": "Source data mismatch detected."
+    },
+    {
+      "code": "BLOCK_SOURCE_DATA_NOT_FOUND",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "source data not found",
+      "message": "Source data could not be found."
+    },
+    {
+      "code": "BLOCK_SOURCE_DATA_INCOMPLETE",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "source data incomplete",
+      "message": "Source data is incomplete."
+    },
+    {
+      "code": "BLOCK_SOURCE_DATA_CHECK_FAILED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "source data check failed",
+      "message": "Source data verification failed."
+    },
+    {
+      "code": "BLOCK_PO_MATCH_FAILED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "po match failed",
+      "message": "Purchase order matching failed."
+    },
+    {
+      "code": "BLOCK_POTENTIAL_BUSINESS_DUPLICATE",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "potential business duplicate",
+      "message": "Potential duplicate invoice detected."
+    },
+    {
+      "code": "BLOCK_VALIDATION_EXCEPTION",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "validation exception",
+      "message": "Validation exception occurred."
+    },
+    {
+      "code": "BLOCK_AMOUNT_NOT_FINITE",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "amount not finite",
+      "message": "Invalid amount format detected."
+    },
+    {
+      "code": "BLOCK_AMOUNT_INVALID",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "amount invalid",
+      "message": "The specified amount is invalid."
+    },
+    {
+      "code": "BLOCK_AGENT_PROCESSING_DISABLED",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "agent processing disabled",
+      "message": "Automated agent processing is currently disabled."
+    },
+    {
+      "code": "BLOCK_MOCK_AGENT_MODE_NOT_FOR_PRODUCTION",
+      "agent": "AP_CORE",
+      "type": "warning",
+      "technical": "mock agent mode not for production",
+      "message": "Test mode is active and not intended for production use."
+    },
+    {
+      "code": "BLOCK_PROCESSING_ERROR",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "processing error",
+      "message": "An unexpected processing error occurred."
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
+from messages import has, say
 from shared.statuses import COMPLETED, FAIL, PASS, UNKNOWN
 
 AMOUNT_RE = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+(\.\d+)?$")
@@ -87,6 +88,24 @@ def _step(step: str, label: str, status: str, message: str, reasons: list[str] |
             "reason_codes": reasons or [], "details": details or {}}
 
 
+def _reason_sentence(check: dict[str, Any]) -> str | None:
+    """The business sentence of the first reason code that has one in the catalog."""
+    for code in check.get("reason_codes") or []:
+        if has(code):
+            return say(code, "")
+    return None
+
+
+def _problem(check: dict[str, Any], failed: bool) -> str:
+    """Message for a failed or not-checked step: the reason's own sentence, else the generic wrapper."""
+    sentence = _reason_sentence(check)
+    if sentence:
+        return sentence
+    if failed:
+        return say("STEP_GENERIC_FAILED", "Failed: {reason}.", reason=_why(check))
+    return say("STEP_GENERIC_NOT_CHECKED", "Not checked: {reason}.", reason=_why(check))
+
+
 def _step_from_check(step: str, label: str, check: dict[str, Any], ok: str, na: str = "") -> dict[str, Any]:
     status = check["status"]
     if status == PASS:
@@ -94,11 +113,9 @@ def _step_from_check(step: str, label: str, check: dict[str, Any], ok: str, na: 
     elif status == "NOT_APPLICABLE":
         message = na or ok
     elif status == "NOT_RUN":
-        message = "Not run for this SAP data source."
-    elif status == FAIL:
-        message = f"Failed: {_why(check)}."
+        message = say("STEP_NOT_RUN", "Not run for this SAP data source.")
     else:
-        message = f"Not checked: {_why(check)}."
+        message = _problem(check, status == FAIL)
     return _step(step, label, status, message, check["reason_codes"], check["details"])
 
 
@@ -211,52 +228,73 @@ class VerifierMatchingAgent:
         """Every screen step with a boolean `success`, in screen order. po_state: found | not_found |
         no_number | unavailable | error."""
         po, lines, ses, duplicate = (checks[name] for name in ("po", "lines", "ses", "duplicate"))
-        steps = [_step("first_approval", "First approval", "NOT_IMPLEMENTED",
-                       "The approval matrix is not connected yet.")]
+        label = {
+            "first_approval": say("STEP_LABEL_FIRST_APPROVAL", "First approval"),
+            "po_lookup": say("STEP_LABEL_PO_LOOKUP", "PO lookup"),
+            "po_request": say("STEP_LABEL_PO_REQUEST", "PO request"),
+            "po_header": say("STEP_LABEL_PO_HEADER", "PO details"),
+            "line_matching": say("STEP_LABEL_LINE_MATCHING", "G/L & matching"),
+            "ses_lookup": say("STEP_LABEL_SES_LOOKUP", "SES lookup"),
+            "ses_request": say("STEP_LABEL_SES_REQUEST", "SES request"),
+            "duplicate_check": say("STEP_LABEL_DUPLICATE_CHECK", "Duplicate check"),
+        }
+        steps = [_step("first_approval", label["first_approval"], "NOT_IMPLEMENTED",
+                       say("STEP_FIRST_APPROVAL_NOT_IMPLEMENTED", "The approval matrix is not connected yet."))]
         if po_state == "found":
-            steps += [_step("po_lookup", "PO lookup", PASS, f"PO {po_number} found in SAP."),
-                      _step("po_request", "PO request", PASS, "No request to the Operations department is needed.")]
+            steps += [_step("po_lookup", label["po_lookup"], PASS,
+                            say("STEP_PO_FOUND", "PO {po_number} found in SAP.", po_number=po_number)),
+                      _step("po_request", label["po_request"], PASS,
+                            say("STEP_PO_REQUEST_NOT_NEEDED", "No request to the Operations department is needed."))]
         elif po_state == "not_found":
-            steps += [_step("po_lookup", "PO lookup", FAIL, f"PO {po_number} was not found in SAP.",
+            steps += [_step("po_lookup", label["po_lookup"], FAIL,
+                            say("STEP_PO_NOT_FOUND", "PO {po_number} was not found in SAP.", po_number=po_number),
                             ["PO_NOT_FOUND_IN_SAP"]),
-                      _step("po_request", "PO request", FAIL,
-                            "The PO is not in SAP: a request to the Operations department is needed.")]
+                      _step("po_request", label["po_request"], FAIL,
+                            say("STEP_PO_REQUEST_NEEDED",
+                                "The PO is not in SAP: a request to the Operations department is needed."))]
         else:
-            steps += [_step("po_lookup", "PO lookup", UNKNOWN, f"PO lookup did not complete: {_why(po)}.",
-                            po["reason_codes"]),
-                      _step("po_request", "PO request", UNKNOWN, "Not checked: the PO lookup did not complete.",
+            incomplete = _reason_sentence(po) or say("STEP_PO_LOOKUP_INCOMPLETE", "PO lookup did not complete: {reason}.",
+                                                     reason=_why(po))
+            steps += [_step("po_lookup", label["po_lookup"], UNKNOWN, incomplete, po["reason_codes"]),
+                      _step("po_request", label["po_request"], UNKNOWN,
+                            say("STEP_PO_REQUEST_UNKNOWN", "Not checked: the PO lookup did not complete."),
                             po["reason_codes"])]
 
         header = po if po_state == "found" else _result(UNKNOWN, po["reason_codes"], po["missing_evidence"])
-        skipped = header["details"].get("skipped_checks")
-        steps.append(_step_from_check(
-            "po_header", "PO details", header,
-            "Supplier, currency and amount agree with the PO." + (" Company code was not compared." if skipped else "")))
+        header_ok = say("STEP_PO_HEADER_OK", "Supplier, currency and amount agree with the PO.")
+        if header["details"].get("skipped_checks"):
+            header_ok += " " + say("STEP_PO_HEADER_COMPANY_SKIPPED", "Company code was not compared.")
+        steps.append(_step_from_check("po_header", label["po_header"], header, header_ok))
 
         compared = len(lines["details"].get("lines", []))
-        steps.append(_step_from_check("line_matching", "G/L & matching", lines,
-                                      f"{compared} of {compared} invoice lines matched PO service lines."))
+        steps.append(_step_from_check(
+            "line_matching", label["line_matching"], lines,
+            say("STEP_LINES_OK", "{matched} of {total} invoice lines matched PO service lines.",
+                matched=compared, total=compared)))
 
         sheets = ses["details"].get("sheets", [])
         sheet = ses["details"].get("referenced") or next((x["number"] for x in sheets if x.get("is_accepted")), "")
-        steps.append(_step_from_check("ses_lookup", "SES lookup", ses,
-                                      f"Service entry sheet {sheet} is accepted.",
-                                      "No service entry sheet is required for this PO."))
+        steps.append(_step_from_check(
+            "ses_lookup", label["ses_lookup"], ses,
+            say("STEP_SES_ACCEPTED", "Service entry sheet {sheet} is accepted.", sheet=sheet),
+            say("STEP_SES_NOT_REQUIRED", "No service entry sheet is required for this PO.")))
         if ses["status"] in {PASS, "NOT_APPLICABLE"}:
-            steps.append(_step("ses_request", "SES request", PASS, "No request is needed."))
+            steps.append(_step("ses_request", label["ses_request"], PASS,
+                               say("STEP_SES_REQUEST_NOT_NEEDED", "No request is needed.")))
         elif ses["status"] == FAIL:
-            steps.append(_step("ses_request", "SES request", FAIL,
-                               "A request for an accepted service entry sheet is needed.", ses["reason_codes"]))
+            steps.append(_step("ses_request", label["ses_request"], FAIL,
+                               say("STEP_SES_REQUEST_NEEDED", "A request for an accepted service entry sheet is needed."),
+                               ses["reason_codes"]))
         else:
-            steps.append(_step("ses_request", "SES request", UNKNOWN,
-                               f"Not checked: {_why(ses)}.", ses["reason_codes"]))
+            steps.append(_step("ses_request", label["ses_request"], UNKNOWN, _problem(ses, False), ses["reason_codes"]))
 
         existing = ", ".join(f"{x.get('supplier_invoice')}/{x.get('fiscal_year')}"
                              for x in duplicate["details"].get("existing", []))
-        step = _step_from_check("duplicate_check", "Duplicate check", duplicate,
-                                "No invoice with this vendor and reference exists in SAP.")
+        step = _step_from_check("duplicate_check", label["duplicate_check"], duplicate,
+                                say("STEP_DUPLICATE_NONE", "No invoice with this vendor and reference exists in SAP."))
         if duplicate["status"] == FAIL and existing:
-            step["message"] = f"Failed: the invoice already exists in SAP ({existing})."
+            step["message"] = say("STEP_DUPLICATE_FOUND", "Failed: the invoice already exists in SAP ({existing}).",
+                                  existing=existing)
         steps.append(step)
         return steps
 
