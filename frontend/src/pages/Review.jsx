@@ -320,11 +320,11 @@ export default function Review({ userId, onUserChange, showToast }) {
         </div>
 
         <ul className="ref-case-agents-list">
-          {/* Agent 1: Tower */}
+          {/* Agent 1: Classifier */}
           <li className="ref-case-agent-row done">
             <div className="ref-case-agent-track">
               <div className="ref-case-agent-circle">
-                T
+                C
                 <span className="ref-case-ok-badge">
                   <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12"></polyline>
@@ -341,7 +341,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                   className="ref-case-agent-btn"
                   onClick={() => toggleAgent("tower")}
                 >
-                  Tower
+                  Classifier
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.tower ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
                     <polyline points="9 6 15 12 9 18"></polyline>
                   </svg>
@@ -358,11 +358,11 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
           </li>
 
-          {/* Agent 2: Lens */}
+          {/* Agent 2: Scanner */}
           <li className="ref-case-agent-row done">
             <div className="ref-case-agent-track">
               <div className="ref-case-agent-circle">
-                L
+                S
                 <span className="ref-case-ok-badge">
                   <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12"></polyline>
@@ -379,7 +379,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                   className="ref-case-agent-btn"
                   onClick={() => toggleAgent("lens")}
                 >
-                  Lens
+                  Scanner
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.lens ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
                     <polyline points="9 6 15 12 9 18"></polyline>
                   </svg>
@@ -396,7 +396,7 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
           </li>
 
-          {/* Agent 3: Vector */}
+          {/* Agent 3: Verifier & Finance Rules */}
           <li className="ref-case-agent-row done">
             <div className="ref-case-agent-track">
               <div className="ref-case-agent-circle working">
@@ -412,7 +412,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                   className="ref-case-agent-btn"
                   onClick={() => toggleAgent("vector")}
                 >
-                  Vector
+                  Verifier & Finance Rules
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.vector ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
                     <polyline points="9 6 15 12 9 18"></polyline>
                   </svg>
@@ -520,17 +520,16 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
           </li>
 
-          {/* 5. Later Row: Next Prism > Compass > Plumb > Miro Posting */}
+          {/* 5. Later Row: Next Source Check > Reconciler > SAP Miro Posting */}
           <li className="ref-case-later-row">
             <div className="ref-later-nodes" aria-hidden="true">
-              <span className="ref-later-node">Pr</span>
-              <span className="ref-later-node">C</span>
-              <span className="ref-later-node">P</span>
-              <span className="ref-later-node">M</span>
+              <span className="ref-later-node">SC</span>
+              <span className="ref-later-node">RC</span>
+              <span className="ref-later-node">SAP</span>
             </div>
             <div className="ref-later-text">
               <span className="ref-later-key">Next</span>
-              <span>Prism › Compass › Plumb › Miro Posting</span>
+              <span>Source Check › Reconciler › SAP MIRO Posting</span>
               <span className="ref-case-agent-pill grey">
                 <i></i>Not reached yet
               </span>
@@ -781,7 +780,7 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
             <div className="ref-modal-body">
               <p style={{ margin: "0 0 1.25rem", fontSize: "0.88rem", color: "var(--ref-text-muted)" }}>
-                Vector matched 3 invoice lines with SAP Purchase Order <strong>{row?.po_number || "4200011755"}</strong>. Quantities and unit prices are within 0.00% variance tolerance.
+                Verifier & Finance Rules matched 3 invoice lines with SAP Purchase Order <strong>{row?.po_number || "4200011755"}</strong>. Quantities and unit prices are within 0.00% variance tolerance.
               </p>
 
               <table className="ref-data-table" style={{ width: "100%" }}>
