@@ -95,7 +95,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                 National Foods
                 <span className="ref-nfl-badge">AP PORTAL</span>
               </span>
-              <span className="ref-brand-sub">AUTONOMOUS INVOICE INTELLIGENCE · S/4HANA</span>
+              <span className="ref-brand-sub">AUTONOMOUS INVOICE INTELLIGENCE</span>
             </div>
           </NavLink>
         </div>

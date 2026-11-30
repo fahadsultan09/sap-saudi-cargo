@@ -1,98 +1,279 @@
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
+from shared.statuses import COMPLETED, FAIL, PASS, UNKNOWN
+
+AMOUNT_RE = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+(\.\d+)?$")
+DEFAULT_TOLERANCE = Decimal("0.01")
+# Statuses that do not count towards the overall result.
+NOT_COUNTED = {"NOT_RUN", "NOT_APPLICABLE"}
+
 
 def _decimal(value: Any) -> Decimal | None:
+    """Parse plain or thousands-grouped amounts. Ambiguous formats return None (treated as missing)."""
     if value is None or isinstance(value, bool):
         return None
-    try:
-        return Decimal(str(value).replace(",", "").strip())
-    except (InvalidOperation, ValueError):
+    text = str(value).strip()
+    if not AMOUNT_RE.match(text):
         return None
+    try:
+        return Decimal(text.replace(",", ""))
+    except InvalidOperation:
+        return None
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _result(status: str, reasons: list[str] | None = None, missing: list[str] | None = None,
+            **details: Any) -> dict[str, Any]:
+    return {"status": status, "reason_codes": reasons or [], "missing_evidence": missing or [], "details": details}
+
+
+def _sap_failure(exc: Exception) -> dict[str, Any]:
+    """A SAP read that failed is UNKNOWN (never PASS). Reader errors carry a stable `kind`."""
+    kind = getattr(exc, "kind", None) or "SAP_READ_FAILED"
+    return _result("UNKNOWN", [kind], ["sap_data"], error=str(exc) if getattr(exc, "kind", None) else type(exc).__name__)
 
 
 class SAPReadOnlyPort(Protocol):
-    """Read-only boundary. Implementations must never write to SAP."""
+    """Read-only boundary. Implementations must never write to SAP.
+
+    Optional extras the VERIFIER uses when the reader offers them:
+      find_supplier_invoices(invoicing_party, reference) -> list[dict]   (duplicate check)
+    and, inside the PO context: `service_lines` (line check) and `service_entry_sheets` (SES check).
+    """
     def get_purchase_order_context(self, po_number: str, supplier_id: str | None = None) -> dict[str, Any] | None: ...
 
 
 class VerifierMatchingAgent:
-    """VERIFIER recommends PO/GR matching from supplied or read-only SAP evidence.
+    """VERIFIER: checks the invoice against supplied or read-only SAP evidence.
 
-    It never approves, changes AP Core case state, or writes to SAP. Missing SAP
-    evidence is UNKNOWN (never PASS). Monetary comparisons use Decimal.
+    Checks: PO header (supplier, company code, currency, amount), invoice lines against the PO service
+    lines, service entry sheet status, and duplicate invoice. Missing evidence is UNKNOWN, never PASS.
+    It never approves, writes to SAP, or changes case state. Money uses Decimal.
+
+    Output follows the shared status vocabulary: `status` = did the step run (completed), `result` =
+    what the check decided (PASS | FAIL | UNKNOWN). `match_status` repeats `result` for older readers.
     """
     name = "VERIFIER"
 
     def __init__(self, sap_reader: SAPReadOnlyPort | None = None):
         self.sap_reader = sap_reader
 
-    def run(self, invoice: dict[str, Any], sap_observation: dict[str, Any] | None = None) -> dict[str, Any]:
-        po_number = str(invoice.get("po_number") or "").strip()
-        if not po_number:
-            return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": "UNKNOWN",
-                    "match_status": "UNKNOWN", "reason_codes": ["PO_NUMBER_MISSING"],
-                    "recommendation": "manual_review", "evidence": [], "missing_evidence": ["po_number"]}
-        observation = sap_observation
-        if observation is None and self.sap_reader is not None:
-            observation = self.sap_reader.get_purchase_order_context(po_number, invoice.get("supplier_id"))
-        if not observation:
-            return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": "UNKNOWN",
-                    "match_status": "UNKNOWN", "reason_codes": ["SAP_PO_CONTEXT_UNAVAILABLE"],
-                    "recommendation": "manual_review", "evidence": [],
-                    "missing_evidence": ["read_only_sap_po_context"]}
+    @property
+    def tolerance(self) -> Decimal:
+        config = getattr(self.sap_reader, "config", None)
+        return _decimal(getattr(config, "amount_tolerance", None)) or DEFAULT_TOLERANCE
 
+    # ------------------------------------------------------------------ entry point
+    def run(self, invoice: dict[str, Any], sap_observation: dict[str, Any] | None = None) -> dict[str, Any]:
+        po_number = _text(invoice.get("po_number"))
+        if not po_number:
+            reason = ["PO_NUMBER_MISSING"]
+            checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses", "duplicate")}
+            return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks)
+
+        observation, failure = sap_observation, None
+        if observation is None and self.sap_reader is not None:
+            try:
+                observation = self.sap_reader.get_purchase_order_context(po_number, invoice.get("supplier_id"))
+            except Exception as exc:  # noqa: BLE001 - any SAP read failure must degrade to UNKNOWN
+                failure = _sap_failure(exc)
+        if failure is not None:
+            return self._without_context(po_number, failure["reason_codes"], failure["missing_evidence"], failure)
+        if not observation:
+            return self._without_context(po_number, ["SAP_PO_CONTEXT_UNAVAILABLE"], ["read_only_sap_po_context"])
+
+        checks = {
+            "po": self._check_header(invoice, observation),
+            "lines": self._check_lines(invoice, observation),
+            "ses": self._check_ses(invoice, observation),
+            "duplicate": self._check_duplicate(invoice, observation),
+        }
+        counted = [c["status"] for c in checks.values() if c["status"] not in NOT_COUNTED]
+        result = FAIL if FAIL in counted else UNKNOWN if UNKNOWN in counted else PASS
+
+        header = checks["po"]
+        reasons = list(header["reason_codes"])
+        for name in ("lines", "ses", "duplicate"):
+            reasons += [r for r in checks[name]["reason_codes"] if r not in reasons]
+        missing: list[str] = []
+        for check in checks.values():
+            missing += [m for m in check["missing_evidence"] if m not in missing]
+        evidence = [{
+            "source": observation.get("source", "SAP_READ_ONLY_OBSERVATION"),
+            "po_number": po_number,
+            "fetched_at": observation.get("fetched_at"),
+            "snapshot_hash": observation.get("snapshot_hash"),
+        }]
+        return self._output(result, reasons, missing, po_number, evidence, checks)
+
+    def _without_context(self, po_number: str, reasons: list[str], missing: list[str],
+                         failure: dict[str, Any] | None = None) -> dict[str, Any]:
+        checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses", "duplicate")}
+        checks["po"] = failure or _result(UNKNOWN, reasons, missing)
+        return self._output(UNKNOWN, reasons, missing, po_number, [], checks)
+
+    def _output(self, result: str, reason_codes: list[str], missing: list[str], po_number: str,
+                evidence: list[dict[str, Any]], checks: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "agent": self.name,
+            "status": COMPLETED,
+            "result": result,
+            "match_status": result,  # alias of `result` for readers not yet moved to the shared vocabulary
+            "decision_class": "DETERMINISTIC",
+            "reason_codes": reason_codes,
+            "missing_evidence": missing,
+            "recommendation": "continue_to_other_checks" if result == PASS else "manual_review",
+            "evidence": evidence,
+            "po_number": po_number,
+            "checks": checks,
+        }
+
+    # ------------------------------------------------------------------ PO header
+    def _check_header(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
         reasons: list[str] = []
         missing: list[str] = []
-        invoice_supplier = str(invoice.get("supplier_id") or "").strip().casefold()
-        po_supplier = str(observation.get("supplier_id") or "").strip().casefold()
-        if not invoice_supplier or not po_supplier:
-            missing.append("supplier_id")
-        elif invoice_supplier != po_supplier:
-            reasons.append("SUPPLIER_MISMATCH")
 
-        invoice_company = str(invoice.get("company_code") or "").strip().casefold()
-        po_company = str(observation.get("company_code") or "").strip().casefold()
-        if not invoice_company or not po_company:
-            missing.append("company_code")
-        elif invoice_company != po_company:
-            reasons.append("COMPANY_CODE_MISMATCH")
+        skip_company_code = bool(getattr(getattr(self.sap_reader, "config", None), "skip_company_code", False))
+        skipped: list[str] = []
 
-        invoice_currency = str(invoice.get("currency") or "").strip().upper()
-        po_currency = str(observation.get("currency") or "").strip().upper()
-        if not invoice_currency or not po_currency:
-            missing.append("currency")
-        elif invoice_currency != po_currency:
-            reasons.append("CURRENCY_MISMATCH")
+        def compare(field: str, code: str, normalize, optional: bool = False) -> None:
+            ours, theirs = normalize(invoice.get(field)), normalize(observation.get(field))
+            if not ours or not theirs:
+                if optional:
+                    skipped.append(field)  # configured to be skipped when a side has no value
+                else:
+                    missing.append(field)
+            elif ours != theirs:
+                reasons.append(code)
+
+        compare("supplier_id", "SUPPLIER_MISMATCH", lambda v: _text(v).casefold())
+        compare("company_code", "COMPANY_CODE_MISMATCH", lambda v: _text(v).casefold(), optional=skip_company_code)
+        compare("currency", "CURRENCY_MISMATCH", lambda v: _text(v).upper())
 
         invoice_amount = _decimal(invoice.get("total_amount"))
         po_amount = _decimal(observation.get("available_amount", observation.get("total_amount")))
         if invoice_amount is None or po_amount is None:
             missing.append("comparable_amount")
-        elif invoice_amount > po_amount:
+        elif invoice_amount > po_amount + self.tolerance:
             reasons.append("INVOICE_EXCEEDS_PO_AVAILABLE_AMOUNT")
 
-        if reasons:
-            status = "FAIL"
-            recommendation = "manual_review"
-        elif missing:
-            status = "UNKNOWN"
-            recommendation = "manual_review"
-        else:
-            status = "PASS"
-            recommendation = "continue_to_other_checks"
-        return {"agent": self.name, "decision_class": "MODEL_JUDGEMENT", "status": status,
-                "match_status": status, "reason_codes": reasons, "recommendation": recommendation,
-                "evidence": [{
-                    "source": observation.get(
-                        "source",
-                        "SAP_READ_ONLY_OBSERVATION",
-                    ),
-                    "po_number": po_number,
-                    "fetched_at": observation.get("fetched_at"), 
-                    "snapshot_hash": observation.get("snapshot_hash")
-                }],
-                "missing_evidence": missing, "po_number": po_number
-                }
+        if not observation.get("fetched_at"):
+            missing.append("fetched_at")
+        status = FAIL if reasons else UNKNOWN if missing else PASS
+        return _result(status, reasons, missing, **({"skipped_checks": skipped} if skipped else {}))
+
+    # ------------------------------------------------------------------ line level
+    def _check_lines(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+        if "service_lines" not in observation:
+            return _result("NOT_RUN")
+        po_lines = [line for line in observation["service_lines"] if not line.get("is_deleted")]
+        if not po_lines:
+            return _result("UNKNOWN", ["PO_HAS_NO_SERVICE_LINES"], ["po_service_lines"])
+        invoice_lines = [line for line in (invoice.get("line_items") or []) if isinstance(line, dict)]
+        if not invoice_lines:
+            return _result("UNKNOWN", ["INVOICE_LINES_MISSING"], ["invoice_line_items"])
+
+        used: set[int] = set()
+        rows: list[dict[str, Any]] = []
+        reasons: list[str] = []
+        unknown = False
+        for position, line in enumerate(invoice_lines, start=1):
+            amount = _decimal(line.get("total_amount"))
+            row: dict[str, Any] = {"invoice_line": position, "description": _text(line.get("description")),
+                                   "amount": None if amount is None else str(amount)}
+            if amount is None:
+                row.update(result="UNKNOWN", reason="LINE_AMOUNT_MISSING")
+                unknown = True
+                rows.append(row)
+                continue
+            index, how = self._find_po_line(line, amount, po_lines, used)
+            if index is None:
+                row.update(result="FAIL", reason="LINE_NOT_ON_PO")
+                reasons.append("LINE_NOT_ON_PO")
+            else:
+                used.add(index)
+                po_line = po_lines[index]
+                po_value = _decimal(po_line.get("net_value"))
+                row.update(po_item=po_line.get("po_item"), service_line=po_line.get("service_line"),
+                           po_amount=po_line.get("net_value"), matched_by=how)
+                if po_value is not None and amount > po_value + self.tolerance:
+                    row.update(result="FAIL", reason="LINE_EXCEEDS_PO_LINE")
+                    reasons.append("LINE_EXCEEDS_PO_LINE")
+                else:
+                    row["result"] = "PASS"
+            rows.append(row)
+        status = "FAIL" if reasons else "UNKNOWN" if unknown else "PASS"
+        codes = list(dict.fromkeys(reasons + (["LINE_AMOUNT_MISSING"] if unknown else [])))
+        return _result(status, codes, ["invoice_line_amount"] if unknown else [], lines=rows)
+
+    def _find_po_line(self, line: dict[str, Any], amount: Decimal, po_lines: list[dict[str, Any]],
+                      used: set[int]) -> tuple[int | None, str]:
+        free = [i for i in range(len(po_lines)) if i not in used]
+        by_amount = [i for i in free
+                     if (v := _decimal(po_lines[i].get("net_value"))) is not None and abs(v - amount) <= self.tolerance]
+        wanted = _text(line.get("item_number"))
+        if by_amount:
+            preferred = [i for i in by_amount if wanted and wanted in (po_lines[i].get("po_item"), po_lines[i].get("service_line"))]
+            return (preferred or by_amount)[0], "amount"
+        description = _text(line.get("description")).casefold()
+        if description:
+            for i in free:
+                text = _text(po_lines[i].get("text")).casefold()
+                number = _text(po_lines[i].get("service_number")).casefold()
+                if (text and (text in description or description in text)) or (number and number in description):
+                    return i, "description"
+        return None, ""
+
+    # ------------------------------------------------------------------ service entry sheet
+    def _check_ses(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+        if "service_entry_sheets" not in observation:
+            return _result("NOT_RUN")
+        sheets = [s for s in observation["service_entry_sheets"] if not s.get("is_deleted")]
+        service_po = any(not line.get("is_deleted") for line in observation.get("service_lines", []))
+        reference = _text(invoice.get("service_entry_sheet")) or next(
+            (_text(line.get("service_entry_sheet")) for line in (invoice.get("line_items") or [])
+             if isinstance(line, dict) and _text(line.get("service_entry_sheet"))), "")
+        summary = [{"number": s.get("number"), "approval_status": s.get("approval_status"),
+                    "is_accepted": s.get("is_accepted")} for s in sheets]
+        if not sheets:
+            if service_po or reference:
+                return _result("FAIL", ["NO_SERVICE_ENTRY_SHEET"], sheets=summary, referenced=reference)
+            return _result("NOT_APPLICABLE", sheets=summary)
+        if reference:
+            match = next((s for s in sheets if s.get("number", "").lstrip("0") == reference.lstrip("0")), None)
+            if match is None:
+                return _result("FAIL", ["SES_NOT_FOUND"], sheets=summary, referenced=reference)
+            if not match.get("is_accepted"):
+                return _result("FAIL", ["SES_NOT_ACCEPTED"], sheets=summary, referenced=reference)
+            return _result("PASS", sheets=summary, referenced=reference)
+        if not any(s.get("is_accepted") for s in sheets):
+            return _result("FAIL", ["SES_NOT_ACCEPTED"], sheets=summary)
+        return _result("PASS", sheets=summary)
+
+    # ------------------------------------------------------------------ duplicate invoice
+    def _check_duplicate(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+        finder = getattr(self.sap_reader, "find_supplier_invoices", None)
+        if finder is None:
+            return _result("NOT_RUN")
+        party = _text(invoice.get("supplier_id")) or _text(invoice.get("vendor_number"))
+        reference = _text(invoice.get("invoice_number"))
+        missing = (["supplier_id"] if not party else []) + (["invoice_number"] if not reference else [])
+        if missing:
+            return _result("UNKNOWN", [f"{m.upper()}_MISSING_FOR_DUPLICATE_CHECK" for m in missing], missing)
+        try:
+            found = finder(party, reference)
+        except Exception as exc:  # noqa: BLE001
+            return _sap_failure(exc)
+        company = _text(invoice.get("company_code")).casefold()
+        found = [row for row in found
+                 if not (company and _text(row.get("company_code")) and _text(row.get("company_code")).casefold() != company)]
+        if found:
+            return _result("FAIL", ["DUPLICATE_INVOICE"], existing=found, supplier_id=party, reference=reference)
+        return _result("PASS", existing=[], supplier_id=party, reference=reference)

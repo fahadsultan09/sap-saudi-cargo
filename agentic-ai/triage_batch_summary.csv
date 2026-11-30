@@ -1,0 +1,8 @@
+file,doc_type_guess,extraction,line_items,review_required,review_reason,missing_fields,confidence,error
+129096_20260926141554.792_X.pdf,invoice,ok,1,True,"Low confidence on required fields: currency, invoice_date, invoice_number, total_amount, supplier_name; Overall confidence 0.74 below threshold 0.75",,0.744,
+6200017636CargoStrickersSep26_20260926132346.536_X.pdf,invoice,ok,1,True,"Missing required fields: invoice_number, supplier_name; Low confidence on required fields: invoice_number, supplier_name, currency; Overall confidence 0.49 below threshold 0.75",invoice_number;supplier_name,0.494,
+6200017643IHYDCN260825002_CREDIT-NOTE_SAUDI_DEM_JULY2026_20260926133251.993_X.pdf,credit_note,ok,1,True,Low confidence on required fields: supplier_name,,0.935,
+6200017648SAUDIMAACOKINV1737_20260926134028.926_X.pdf,invoice,ok,1,True,Low confidence on required fields: supplier_name,,0.861,
+ALPINEAUG26_20260926134859.066_X (1).pdf,invoice,ok,1,True,Low confidence on required fields: currency,,0.884,
+Inv135-202606.02.26CRSAirlines1500199PO6200017716_20260926145253.164_X.pdf,invoice,ok,3,False,,,0.908,
+SV_2026-2027073.pdf,invoice,ok,2,False,,,0.897,

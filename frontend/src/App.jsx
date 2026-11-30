@@ -9,6 +9,7 @@ import Approvals from "./pages/Approvals";
 import Login from "./pages/Login";
 import { fetchSession } from "./lib/api";
 import { getUser, isAuthenticated, loadUserId, saveUserId, setAuthenticated } from "./lib/config";
+import NationalLoader from "./loader/NationalLoader";
 
 function CaseRedirect() {
   const { caseId } = useParams();
@@ -20,6 +21,7 @@ export default function App() {
   const [authed, setAuthed] = useState(isAuthenticated);
   const [toast, setToast] = useState("");
   const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -35,7 +37,11 @@ export default function App() {
 
   useEffect(() => {
     if (authed) {
-      refreshSession();
+      refreshSession()
+        .catch(() => {})
+        .finally(() => setReady(true));
+    } else {
+      setReady(true);
     }
   }, [userId, authed, refreshSession]);
 
@@ -61,68 +67,74 @@ export default function App() {
 
   if (!authed) {
     return (
+      <>
+        <NationalLoader ready={ready} />
+        <Routes>
+          <Route
+            path="/login"
+            element={<Login onSignIn={handleSignIn} showToast={showToast} />}
+          />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <NationalLoader ready={ready} />
       <Routes>
         <Route
           path="/login"
           element={<Login onSignIn={handleSignIn} showToast={showToast} />}
         />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    );
-  }
+        <Route
+          element={
+            <Shell
+              userId={userId}
+              onUserChange={onUserChange}
+              onSignOut={handleSignOut}
+              toast={toast}
+              session={session}
+              localUser={localUser}
+            />
+          }
+        >
+          <Route index element={<Home userId={userId} showToast={showToast} />} />
+          <Route path="home" element={<Home userId={userId} showToast={showToast} />} />
 
-  return (
-    <Routes>
-      <Route
-        path="/login"
-        element={<Login onSignIn={handleSignIn} showToast={showToast} />}
-      />
-      <Route
-        element={
-          <Shell
-            userId={userId}
-            onUserChange={onUserChange}
-            onSignOut={handleSignOut}
-            toast={toast}
-            session={session}
-            localUser={localUser}
+          {/* Worklist / Desk */}
+          <Route path="worklist" element={<Desk userId={userId} showToast={showToast} />} />
+          <Route path="desk" element={<Desk userId={userId} showToast={showToast} />} />
+
+          {/* Approvals */}
+          <Route path="approvals" element={<Approvals userId={userId} showToast={showToast} />} />
+          <Route path="need-review" element={<Approvals userId={userId} showToast={showToast} />} />
+
+          {/* Case Review Detail */}
+          <Route
+            path="cases/:caseId"
+            element={
+              <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
+            }
           />
-        }
-      >
-        <Route index element={<Home userId={userId} showToast={showToast} />} />
-        <Route path="home" element={<Home userId={userId} showToast={showToast} />} />
-        
-        {/* Worklist / Desk */}
-        <Route path="worklist" element={<Desk userId={userId} showToast={showToast} />} />
-        <Route path="desk" element={<Desk userId={userId} showToast={showToast} />} />
-        
-        {/* Approvals */}
-        <Route path="approvals" element={<Approvals userId={userId} showToast={showToast} />} />
-        <Route path="need-review" element={<Approvals userId={userId} showToast={showToast} />} />
-        
-        {/* Case Review Detail */}
-        <Route
-          path="cases/:caseId"
-          element={
-            <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
-          }
-        />
-        <Route
-          path="review/:caseId"
-          element={
-            <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
-          }
-        />
+          <Route
+            path="review/:caseId"
+            element={
+              <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
+            }
+          />
 
-        {/* Process / Intake */}
-        <Route path="intake" element={<Process showToast={showToast} />} />
-        <Route path="process/:caseId" element={<CaseRedirect />} />
-        <Route path="process/new" element={<Process showToast={showToast} />} />
-        <Route path="upload" element={<Navigate to="/intake" replace />} />
+          {/* Process / Intake */}
+          <Route path="intake" element={<Process showToast={showToast} />} />
+          <Route path="process/:caseId" element={<CaseRedirect />} />
+          <Route path="process/new" element={<Process showToast={showToast} />} />
+          <Route path="upload" element={<Navigate to="/intake" replace />} />
 
-        {/* Catch-all redirect */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+          {/* Catch-all redirect */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </>
   );
 }

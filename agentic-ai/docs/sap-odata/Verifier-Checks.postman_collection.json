@@ -1,0 +1,112 @@
+{
+  "info": {
+    "name": "Verifier checks - SAP OData (read-only)",
+    "description": "The exact GET calls the VERIFIER makes. Connect to the Saudi Cargo VPN first. Fill sap_user and sap_password in the collection variables (do not commit them). Change base_url / sap_client to test another system.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      { "key": "username", "value": "{{sap_user}}", "type": "string" },
+      { "key": "password", "value": "{{sap_password}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://vhsa1de1ap01.sap.saudiacargo.com:44300/sap/opu/odata/sap" },
+    { "key": "sap_client", "value": "300" },
+    { "key": "sap_user", "value": "" },
+    { "key": "sap_password", "value": "" },
+    { "key": "po_number", "value": "4200001310" },
+    { "key": "ses_number", "value": "1000000227" },
+    { "key": "vendor_number", "value": "1100006" },
+    { "key": "invoice_reference", "value": "INV-2026-0001" }
+  ],
+  "item": [
+    {
+      "name": "0. Connection check - service document (service 3)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('SAP answers 200 (VPN, client and login are fine)', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/ZADDO_PO_SERVICE_LINE_CDS/?sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["ZADDO_PO_SERVICE_LINE_CDS", ""],
+          "query": [{ "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "1. PO service lines + G/L + cost centre (line check)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200', () => pm.response.to.have.status(200));",
+        "const rows = pm.response.json().d.results;",
+        "pm.test('PO has service lines (empty = PO unknown to SAP, or a material PO)', () => pm.expect(rows.length).to.be.above(0));",
+        "const active = rows.filter(r => r.IsDeleted !== 'X');",
+        "console.log('Active service lines:', active.length, ' PO total (sum NetValue):', active.reduce((s, r) => s + Number(r.NetValue), 0));"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/ZADDO_PO_SERVICE_LINE_CDS/ZADDO_PO_SERVICE_LINE?$filter=PurchaseOrder eq '{{po_number}}'&$expand=to_AccountAssignment&$format=json&sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["ZADDO_PO_SERVICE_LINE_CDS", "ZADDO_PO_SERVICE_LINE"],
+          "query": [
+            { "key": "$filter", "value": "PurchaseOrder eq '{{po_number}}'" },
+            { "key": "$expand", "value": "to_AccountAssignment" },
+            { "key": "$format", "value": "json" },
+            { "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "2. PO department (PO exists / department)",
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/ZI_ADDO_PO_DEPT_V2_CDS/ZI_ADDO_PO_DEPT_V2?$filter=PurchaseOrder eq '{{po_number}}'&$format=json&sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["ZI_ADDO_PO_DEPT_V2_CDS", "ZI_ADDO_PO_DEPT_V2"],
+          "query": [
+            { "key": "$filter", "value": "PurchaseOrder eq '{{po_number}}'" },
+            { "key": "$format", "value": "json" },
+            { "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "3. Service entry sheets of the PO (SES check)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200', () => pm.response.to.have.status(200));",
+        "const rows = pm.response.json().d.results;",
+        "rows.forEach(r => console.log(r.ServiceEntrySheet, 'ApprovalStatus=' + r.ApprovalStatus, r.IsDeleted === 'X' ? 'DELETED' : '', 'Supplier=' + r.Supplier));",
+        "pm.test('at least one accepted (ApprovalStatus 30), non-deleted sheet', () => pm.expect(rows.some(r => r.ApprovalStatus === '30' && r.IsDeleted !== 'X')).to.be.true);"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/Z_ADDO_SES_SERVICE_SRV/A_ServiceEntrySheet?$filter=PurchaseOrder eq '{{po_number}}'&$format=json&sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["Z_ADDO_SES_SERVICE_SRV", "A_ServiceEntrySheet"],
+          "query": [
+            { "key": "$filter", "value": "PurchaseOrder eq '{{po_number}}'" },
+            { "key": "$format", "value": "json" },
+            { "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "3b. One SES with lines and account assignment",
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/Z_ADDO_SES_SERVICE_SRV/A_ServiceEntrySheet('{{ses_number}}')?$expand=to_ServiceEntrySheetItem/to_AccountAssignment&$format=json&sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["Z_ADDO_SES_SERVICE_SRV", "A_ServiceEntrySheet('{{ses_number}}')"],
+          "query": [
+            { "key": "$expand", "value": "to_ServiceEntrySheetItem/to_AccountAssignment" },
+            { "key": "$format", "value": "json" },
+            { "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "4. Duplicate invoice search (vendor + reference)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200', () => pm.response.to.have.status(200));",
+        "const rows = pm.response.json().d.results;",
+        "pm.test('no invoice with this vendor + reference yet (rows > 0 means DUPLICATE_INVOICE)', () => pm.expect(rows.length).to.equal(0));"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": { "raw": "{{base_url}}/Z_ADDO_SUPPLIER_INVOICE_SRV/SupplierInvoiceSet?$filter=InvoicingParty eq '{{vendor_number}}' and SupplierInvoiceIDByInvcgParty eq '{{invoice_reference}}'&$format=json&sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["Z_ADDO_SUPPLIER_INVOICE_SRV", "SupplierInvoiceSet"],
+          "query": [
+            { "key": "$filter", "value": "InvoicingParty eq '{{vendor_number}}' and SupplierInvoiceIDByInvcgParty eq '{{invoice_reference}}'" },
+            { "key": "$format", "value": "json" },
+            { "key": "sap-client", "value": "{{sap_client}}" }] } }
+    },
+    {
+      "name": "5. Metadata - confirm field names (service 1)",
+      "request": { "method": "GET", "header": [],
+        "url": { "raw": "{{base_url}}/Z_ADDO_SES_SERVICE_SRV/$metadata?sap-client={{sap_client}}",
+          "host": ["{{base_url}}"], "path": ["Z_ADDO_SES_SERVICE_SRV", "$metadata"],
+          "query": [{ "key": "sap-client", "value": "{{sap_client}}" }] } }
+    }
+  ]
+}

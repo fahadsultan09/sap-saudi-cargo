@@ -4,3 +4,6 @@ __pycache__/
 config/.env
 runtime_data/
 *.py[cod]
+
+# Local SAP certificate for SAP_ODATA_CA_BUNDLE
+config/*.pem

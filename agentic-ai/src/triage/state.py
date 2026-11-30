@@ -1,20 +1,11 @@
-"""Pipeline state container for the triage agent.
-
-TriageState is a lightweight dict subclass with attribute-style access.
-Each pipeline step receives the current state, performs its logic, and
-returns an updated copy.
-"""
-
 from __future__ import annotations
 
 from typing import Any
 
 
 class TriageState(dict):
-    """Mutable dict subclass used as the pipeline state.
+    """Pipeline state with attribute-style access."""
 
-    Acts like a normal dict but with attribute-style access for convenience.
-    """
     def __getattr__(self, key: str) -> Any:
         try:
             return self[key]
@@ -34,24 +25,22 @@ def initial_state(
     line_items: list[dict[str, Any]] | None = None,
     ai_core_classification: dict[str, Any] | None = None,
 ) -> TriageState:
-    """Create a fresh TriageState with all expected keys initialised."""
     return TriageState(
         file_path=file_path,
         file_name=file_name,
-        file_content=None,
-        errors=[],
         evidence=[],
         header_fields={},
-        line_items=line_items or [],
         field_confidences={},
+        field_flags={},
+        line_items=list(line_items or []),
         missing_required_fields=[],
         low_confidence_fields=[],
+        advisory_notes=[],
+        duplicate_fields=[],
         review_required=False,
         review_reason=None,
         confidence=0.0,
-        classification_extraction=classification_extraction or [],
-        detailed_extraction=detailed_extraction or [],
-        ai_core_classification=ai_core_classification or {},
-        workflow_steps=[],
-        workflow_summary={},
+        classification_extraction=list(classification_extraction or []),
+        detailed_extraction=list(detailed_extraction or classification_extraction or []),
+        ai_core_classification=dict(ai_core_classification or {}),
     )

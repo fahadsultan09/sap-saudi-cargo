@@ -1,0 +1,120 @@
+.nf-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 44px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: opacity 0.6s ease, visibility 0.6s;
+}
+
+.nf-loader.nf-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.nf-logo-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  animation: nf-enter 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+             nf-breathe 2.6s ease-in-out 0.9s infinite;
+}
+
+/* Soft ambient brand glow behind the emblem */
+.nf-logo-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  background: radial-gradient(
+    circle,
+    rgba(239, 125, 45, 0.16) 0%,
+    rgba(217, 35, 43, 0.08) 45%,
+    transparent 72%
+  );
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.nf-loader img {
+  position: relative;
+  width: min(62vw, 340px);
+  height: auto;
+  display: block;
+}
+
+.nf-bar {
+  position: relative;
+  width: min(46vw, 220px);
+  height: 4px;
+  border-radius: 4px;
+  background: #1c1c1c;
+  overflow: hidden;
+}
+
+.nf-bar i {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #d9232b, #ef7d2d, #fcd432, #6e2a6c);
+  transition: width 0.35s ease-out;
+  overflow: hidden;
+}
+
+/* Subtle metallic sheen sweeping along the active bar */
+.nf-bar i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: nf-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes nf-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes nf-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes nf-sheen {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-logo-wrap,
+  .nf-bar i::after {
+    animation: none;
+  }
+  .nf-bar i {
+    transition: none;
+  }
+}

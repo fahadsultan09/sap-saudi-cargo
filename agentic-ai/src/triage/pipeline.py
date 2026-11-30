@@ -1,51 +1,21 @@
-"""Standalone pipeline step functions for the AP Invoice Triage Agent.
-
-Every function in this module operates purely on the TriageState dict —
-no HTTP calls, no database access, no external API dependencies. This makes
-the entire classification and validation pipeline testable in isolation and
-deployable without the SACC mock API server.
-
-Workflow:
-    1.  Document type determination (AI Core classification)
-    2.  Invoice type classification (FUEL / CARGO / CHARTER / SERVICE / OTHER)
-    3.  Detailed field extraction
-    4.  Validation (required fields, confidence thresholds, line items)
-    5.  TriageResult construction
-"""
-
+"""Deterministic finance rules for AP triage. No HTTP, no database, no LLM."""
 from __future__ import annotations
 
 import json
 import logging
-import re
+import math
+from functools import lru_cache
 from typing import Any
 
-from .config import (
-    DOCUMENT_TYPES_FILE,
-    MIN_CONFIDENCE_THRESHOLD,
-    MIN_REQUIRED_FIELD_CONFIDENCE,
-)
-from .types import (
-    DocumentType,
-    InvoiceType,
-    TriageResult,
-)
-from .state import TriageState
+from .config import DOCUMENT_TYPES_FILE, MIN_CONFIDENCE_THRESHOLD, MIN_REQUIRED_FIELD_CONFIDENCE
+from .types import DocumentType, TriageResult
 
 logger = logging.getLogger("triage_agent")
 
-# ── Document type categories (loaded once at import time) ──────────────────
+EXTRACTABLE_TYPES = frozenset({DocumentType.INVOICE.value, DocumentType.CREDIT_NOTE.value})
+AI_CORE_TYPES: dict[str, DocumentType] = {t.value: t for t in DocumentType}
 
-_DOCUMENT_TYPES_FILE = DOCUMENT_TYPES_FILE
-with open(_DOCUMENT_TYPES_FILE, "r", encoding="utf-8") as _f:
-    _DOCUMENT_TYPES_DATA = json.load(_f)
-
-_DOCUMENT_TYPE_CATEGORIES = [
-    (item["category"], item["document_type"])
-    for item in _DOCUMENT_TYPES_DATA["categories"]
-]
-
-_CATEGORY_TO_DOC_TYPE = {
+CATEGORY_TO_TYPE: dict[str, DocumentType] = {
     "Invoice": DocumentType.INVOICE,
     "Credit Note": DocumentType.CREDIT_NOTE,
     "Statement of Account": DocumentType.STATEMENT,
@@ -55,41 +25,10 @@ _CATEGORY_TO_DOC_TYPE = {
     "General Correspondence": DocumentType.GENERAL_CORRESPONDENCE,
 }
 
-# Mapping from AI Core (GPT-5.4) lowercase document_type values to pipeline enums
-_AI_CORE_TYPE_MAP = {
-    "invoice": DocumentType.INVOICE,
-    "credit_note": DocumentType.CREDIT_NOTE,
-    "supporting_document": DocumentType.SUPPORTING_DOCUMENT,
-    "reconciliation": DocumentType.RECONCILIATION,
-    "statement_of_account": DocumentType.STATEMENT,
-    "purchase_order_list": DocumentType.PURCHASE_ORDER_LIST,
-    "general_correspondence": DocumentType.GENERAL_CORRESPONDENCE,
-}
+REQUIRED_FIELDS: tuple[str, ...] = ("invoice_number", "invoice_date", "supplier_name", "total_amount", "currency")
+ADVISORY_FIELDS: tuple[str, ...] = ("po_number",)
 
-INVOICE_PROCESSABLE_TYPES = {
-    DocumentType.INVOICE,
-    DocumentType.CREDIT_NOTE,
-}
-
-# Only these go through invoice-type / field extraction. Everything
-# else (statements, PO lists, correspondence, ...) is routed to review untouched.
-_EXTRACTABLE_TYPES = {
-    DocumentType.INVOICE.value,
-    DocumentType.CREDIT_NOTE.value,
-}
-
-# Header fields an invoice must have (canonical snake_case names).
-REQUIRED_HEADER_FIELDS = [
-    "invoice_number",
-    "invoice_date",
-    "supplier_name",
-    "total_amount",
-    "currency",
-]
-
-# SAP Document AI (DOX) returns camelCase field names; map them to the
-# canonical names used by the pipeline. Both spellings stay available.
-DOX_FIELD_ALIASES = {
+DOX_FIELD_ALIASES: dict[str, str] = {
     "documentNumber": "invoice_number",
     "documentDate": "invoice_date",
     "senderName": "supplier_name",
@@ -103,594 +42,314 @@ DOX_FIELD_ALIASES = {
 }
 
 
-# Required fields depend on the document type and business rules.
-# These are initial defaults; adapt them to your AP policy.
-DEFAULT_REQUIRED_FIELDS = [
-    "invoice_number",
-    "invoice_date",
-    "supplier_name",
-    "total_amount",
-    "currency",
-]
-
-REQUIRED_FIELDS_BY_INVOICE_TYPE = {
-    "FUEL": DEFAULT_REQUIRED_FIELDS,
-    "CARGO": DEFAULT_REQUIRED_FIELDS,
-    "CHARTER": DEFAULT_REQUIRED_FIELDS,
-    "SERVICE": DEFAULT_REQUIRED_FIELDS,
-    "OTHER": DEFAULT_REQUIRED_FIELDS,
-}
-
-CONDITIONAL_FIELDS_BY_INVOICE_TYPE = {
-    "FUEL": ["po_number"],
-    "CARGO": ["po_number"],
-    "CHARTER": ["po_number"],
-    "SERVICE": ["po_number"],
-    "OTHER": [],
-}
+def _normalize_type(value: Any) -> str:
+    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
-# Field-name fragments that hold addresses / bank / contact data; ignored for
-# invoice-type keyword matching.
-_NON_KEYWORD_PARTS = ("address", "bank", "iban", "swift", "email", "phone", "vat", "street", "city", "country")
-
-
-# ── Helper functions ───────────────────────────────────────────────────────
-
-
-def _to_float(value: Any) -> float:
-    """Best-effort numeric parse ('1,200.50' -> 1200.5); 0.0 if unparseable."""
-    try:
-        return float(str(value).replace(",", "").strip() or 0)
-    except ValueError:
-        return 0.0
+@lru_cache(maxsize=1)
+def _keyword_categories() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Loaded on first use. Failures are not cached, so a fixed file is picked up on the next call."""
+    with open(DOCUMENT_TYPES_FILE, encoding="utf-8") as f:
+        data = json.load(f)
+    return tuple((item["category"], tuple(item["document_type"])) for item in data["categories"])
 
 
 def extract_value(entity: dict[str, Any]) -> str:
-    """Extract the string value from a DocumentEntity record."""
-    return (
-        entity.get("stringValue")
-        or str(entity.get("numberValue", "") or "")
-        or entity.get("dateValue", "")
-        or entity.get("rawValue", "")
-        or ""
-    )
+    """First non-blank value, checked in order. Zero is a real value."""
+    for key in ("stringValue", "numberValue", "dateValue", "rawValue"):
+        value = entity.get(key)
+        if value is None or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def _confidence(raw: Any) -> tuple[float | None, bool]:
+    """Return (confidence, was_clamped). None means the engine reported no usable score."""
+    if raw is None or isinstance(raw, bool):
+        return None, False
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None, False
+    if math.isnan(value):
+        return None, False
+    clamped = min(max(value, 0.0), 1.0)
+    return clamped, clamped != value
+
+
+def _best(a: float | None, b: float | None) -> float | None:
+    values = [x for x in (a, b) if x is not None]
+    return max(values) if values else None
 
 
 def build_lookup(extraction: list[dict[str, Any]]) -> dict[str, str]:
-    """Build a name -> value lookup from a list of DocumentEntity records.
-
-    DOX camelCase names are also exposed under their canonical snake_case name.
-    """
     lookup: dict[str, str] = {}
     for entity in extraction:
         name = entity.get("name", "")
         value = extract_value(entity)
         if name and value:
-            lookup[name] = str(value)
+            lookup[name] = value
             alias = DOX_FIELD_ALIASES.get(name)
             if alias and alias not in lookup:
-                lookup[alias] = str(value)
+                lookup[alias] = value
     return lookup
 
 
-def convert_header_fields(header_fields: dict[str, Any]) -> list[dict[str, Any]]:
-    """Convert a headerFields dict (SAP Doc AI format) to DocumentEntity list.
-
-    Only converts the data format — does NOT map or derive any field names.
-    """
-    entities: list[dict[str, Any]] = []
-    for name, field_data in header_fields.items():
-        if isinstance(field_data, dict) and ("value" in field_data or "confidence" in field_data):
-            value = field_data.get("value", "")
-            confidence = float(field_data.get("confidence", 0.0) or 0.0)
-        else:
-            value = field_data
-            confidence = 0.85
-
-        entity: dict[str, Any] = {"name": name, "confidence": confidence}
-        if isinstance(value, bool):
-            entity["type"] = "string"
-            entity["stringValue"] = str(value)
-        elif isinstance(value, (int, float)):
-            entity["type"] = "number"
-            entity["numberValue"] = value
-        else:
-            entity["type"] = "string"
-            entity["stringValue"] = str(value) if value is not None else ""
-        entities.append(entity)
-    return entities
-
-
-def normalize_payload(raw_data: dict[str, Any], doc_index: int = 0) -> dict[str, Any]:
-    """Convert a JSON payload (SAP Doc AI or generic) to the triage-expected format.
-
-    Returns a dict with:
-        classification_extraction: list of DocumentEntity dicts
-        detailed_extraction: list of DocumentEntity dicts
-        invoice_source: dict of key header fields
-        line_items: list of line-item dicts
-    """
-    # sample_data.json format — already in DocumentEntity format
-    if "classification_extraction" in raw_data:
-        return {
-            "classification_extraction": raw_data.get("classification_extraction", []),
-            "detailed_extraction": raw_data.get("detailed_extraction", []),
-            "invoice_source": raw_data.get("invoice_source", {}),
-            "line_items": raw_data.get("line_items", []),
-
-            # IMPORTANT: preserve SAP AI Core classification
-            "ai_core_classification": raw_data.get("ai_core_classification", {}),
-        }
-
-    # doc_ai_payload.json format — has processed[] array
-    if "processed" in raw_data:
-        processed = raw_data["processed"]
-        if not processed:
-            raise ValueError("No 'processed' documents in payload")
-        if doc_index >= len(processed):
-            raise ValueError(f"doc_index {doc_index} out of range (0-{len(processed) - 1})")
-        doc = processed[doc_index]
-    elif "headerFields" in raw_data or "header_fields" in raw_data:
-        doc = raw_data
-    else:
-        # Generic — treat entire dict as header fields
-        doc = {
-            "attachment": raw_data.get("file_name", raw_data.get("attachment", "")),
-            "headerFields": {
-                k: v for k, v in raw_data.items()
-                if k not in ("lineItems", "line_items") and isinstance(v, (str, int, float, dict))
-            },
-            "lineItems": raw_data.get("lineItems", raw_data.get("line_items", [])),
-        }
-
-    header_fields = doc.get("headerFields", doc.get("header_fields", {}))
-    line_items = doc.get("lineItems", doc.get("line_items", []))
-
-    entities = convert_header_fields(header_fields)
-
-    # Build invoice_source from what's in the payload (no derivation)
-    values: dict[str, str] = {}
-    for e in entities:
-        val = e.get("stringValue") or str(e.get("numberValue", "") or "") or ""
-        if val:
-            values[e["name"]] = str(val)
-
-    invoice_source = {
-        "file_name": doc.get("attachment", ""),
-    }
-    for key, alt_keys in {
-        "invoice_number": ["invoice_number", "documentNumber"],
-        "invoice_date": ["invoice_date", "documentDate"],
-        "supplier_name": ["supplier_name", "senderName"],
-        "company_name": ["company_name", "receiverName"],
-        "company_code": ["company_code"],
-        "total_amount": ["total_amount", "grossAmount"],
-        "currency": ["currency", "currencyCode"],
-        "net_amount": ["net_amount", "netAmount"],
-        "tax_amount": ["tax_amount"],
-        "po_number": ["po_number", "purchaseOrderNumber"],
-        "payment_terms": ["payment_terms", "paymentTerms"],
-        "keywords": ["keywords"],
-    }.items():
-        for alt in alt_keys:
-            if alt in values:
-                invoice_source[key] = values[alt]
-                break
-        else:
-            invoice_source[key] = ""
-
+def _rule(rule_id: str, description: str, observed: str, outcome: str, *, blocking: bool) -> dict[str, Any]:
     return {
-        "classification_extraction": entities,
-        "detailed_extraction": entities,
-        "invoice_source": invoice_source,
-        "line_items": line_items,
+        "rule_id": rule_id,
+        "description": description,
+        "observed": observed,
+        "outcome": outcome,  # PASS | FAIL | UNKNOWN | WARNING
+        "blocking": blocking,
     }
 
 
-# ── Step 1: Determine Document Type ────────────────────────────────────────
+# ── Step 1: document type ──────────────────────────────────────────────────
+
+def _keyword_document_type(state: dict[str, Any]) -> tuple[DocumentType, str | None]:
+    try:
+        categories = _keyword_categories()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return DocumentType.OTHER, f"keyword rules unavailable ({type(exc).__name__})"
+
+    extracted = build_lookup(state.get("classification_extraction", []))
+    search_text = " ".join(
+        str(v) for v in (extracted.get("document_type", ""), state.get("file_name", "")) if v
+    ).lower().replace("_", " ")
+    for category, keywords in categories:
+        mapped = CATEGORY_TO_TYPE.get(category)
+        if mapped and any(str(k).lower().replace("_", " ") in search_text for k in keywords):
+            return mapped, None
+    return DocumentType.OTHER, None
 
 
-def determine_document_type(state: TriageState) -> TriageState:
-    """Determine document type using SAP AI Core classification or keyword fallback.
-
-    Invoices and credit notes are eligible for invoice-related processing.
-    Other document types are classified but do not continue through the
-    invoice-processing pipeline.
-    """
-    logger.info("Step 1: Determining document type...")
-
+def determine_document_type(state: dict[str, Any]) -> dict[str, Any]:
     evidence = list(state.get("evidence", []))
-    extraction = state.get("classification_extraction", [])
-    extracted_values = build_lookup(extraction)
+    ai = state.get("ai_core_classification") or {}
+    ai_type = _normalize_type(ai.get("document_type"))
+    ai_failed = ai.get("ai_parse_status") == "failed"
 
-    doc_type = DocumentType.OTHER
-
-    ai_core_classification = state.get("ai_core_classification", {})
-    ai_core_type = str(
-        ai_core_classification.get("document_type", "")
-    ).strip().lower()
-
-    # Step 1: Prefer a recognized SAP AI Core classification.
-    if ai_core_type and ai_core_type in _AI_CORE_TYPE_MAP:
-        doc_type = _AI_CORE_TYPE_MAP[ai_core_type]
-
-        evidence.append(
-            f"Document type determined: {doc_type.value} "
-            f"(from SAP AI Core classification: '{ai_core_type}')"
-        )
-
-        logger.info(
-            "Document type: %s (from AI Core)",
-            doc_type.value,
-        )
-
+    # The AI result is authoritative for every known type, including "other".
+    if ai_type in AI_CORE_TYPES and not ai_failed:
+        doc_type = AI_CORE_TYPES[ai_type]
+        evidence.append(f"Document type: {doc_type.value} (AI classification)")
     else:
-        # Step 2: Fall back to keyword classification if necessary.
-        if ai_core_classification.get("ai_parse_status") == "failed":
-            evidence.append(
-                "SAP AI Core classification failed validation "
-                f"({ai_core_classification.get('error') or 'invalid reply'}); "
-                "using keyword fallback."
-            )
+        if ai_failed:
+            evidence.append(f"AI classification failed ({ai.get('error') or 'invalid reply'}); using keyword fallback.")
+        elif ai_type:
+            evidence.append(f"AI classification '{ai_type}' is not recognized; using keyword fallback.")
+        doc_type, note = _keyword_document_type(state)
+        if note:
+            evidence.append(f"Keyword fallback: {note}; document treated as other.")
+        evidence.append(f"Document type: {doc_type.value} (keyword fallback)")
 
-        search_text = " ".join(
-            str(value)
-            for value in (
-                extracted_values.get("document_type", ""),
-                state.get("file_name", ""),
-            )
-            if value
-        ).lower().replace("_", " ")
+    eligible = doc_type.value in EXTRACTABLE_TYPES
+    evidence.append(
+        f"Document type '{doc_type.value}' is {'eligible' if eligible else 'not eligible'} for invoice processing."
+    )
+    return {**state, "document_type": doc_type.value, "should_process_invoice": eligible, "evidence": evidence}
 
-        for category, doc_types in _DOCUMENT_TYPE_CATEGORIES:
-            mapped_type = _CATEGORY_TO_DOC_TYPE.get(category)
 
-            if mapped_type and any(
-                str(keyword).lower().replace("_", " ") in search_text
-                for keyword in doc_types
-            ):
-                doc_type = mapped_type
-                break
+# ── Step 2: header fields and line items ───────────────────────────────────
 
-        evidence.append(
-            f"Document type determined: {doc_type.value} "
-            "(keyword fallback)"
-        )
+def extract_detailed_fields(state: dict[str, Any]) -> dict[str, Any]:
+    evidence = list(state.get("evidence", []))
+    header_fields: dict[str, str] = {}
+    confidences: dict[str, float | None] = {}
+    conflicts: list[str] = []
+    clamped: list[str] = []
 
-        logger.info(
-            "Document type: %s (keyword fallback)",
-            doc_type.value,
-        )
+    for entity in state.get("detailed_extraction", []):
+        raw_name = entity.get("name", "")
+        if not raw_name or raw_name == "line_items" or entity.get("type") == "collection":
+            continue
+        name = DOX_FIELD_ALIASES.get(raw_name, raw_name)
+        value = extract_value(entity)
+        confidence, was_clamped = _confidence(entity.get("confidence"))
+        if was_clamped:
+            clamped.append(name)
 
-    # Step 3: Explicit allowlist for invoice-related processing.
-    # Ensure CREDIT_NOTE exists in your DocumentType enum.
-    invoice_processable_types = {
-        DocumentType.INVOICE,
-        DocumentType.CREDIT_NOTE,
-    }
+        if name in header_fields:
+            if header_fields[name] == value:
+                # Same value from two sources is not a conflict. Keep the best confidence.
+                confidences[name] = _best(confidences.get(name), confidence)
+                continue
+            conflicts.append(name)
+            keep_existing = (
+                bool(header_fields[name]), confidences.get(name) or 0.0
+            ) >= (bool(value), confidence or 0.0)
+            if keep_existing:
+                continue
 
-    should_process_invoice = doc_type in invoice_processable_types
+        header_fields[name] = value
+        confidences[name] = confidence
 
-    if should_process_invoice:
-        evidence.append(
-            f"Document type '{doc_type.value}' is eligible "
-            "for invoice-related processing."
-        )
-        logger.info(
-            "Invoice-related processing enabled for %s",
-            doc_type.value,
-        )
-    else:
-        evidence.append(
-            f"Document type '{doc_type.value}' is not eligible "
-            "for automatic invoice-related processing. "
-            "Downstream invoice agents must be skipped."
-        )
-        logger.info(
-            "Skipping invoice-related processing for %s",
-            doc_type.value,
-        )
-
-    # Step 4: Return the updated state.
+    # Line items come only from the source. Nothing is invented here.
+    line_items = list(state.get("line_items") or [])
+    evidence.append(f"Detailed extraction: {len(header_fields)} header fields, {len(line_items)} line items")
     return {
         **state,
-        "document_type": doc_type.value,
-        "should_process_invoice": should_process_invoice,
+        "header_fields": header_fields,
+        "field_confidences": confidences,
+        "line_items": line_items,
+        "duplicate_fields": sorted(set(conflicts)),
+        "clamped_confidences": sorted(set(clamped)),
         "evidence": evidence,
     }
 
-# ── Step 3: Determine Invoice Type ─────────────────────────────────────────
 
+# ── Step 3: validation ─────────────────────────────────────────────────────
 
-def classify_invoice_type(state: TriageState) -> TriageState:
-    """Determine the invoice type: FUEL, CARGO, CHARTER, SERVICE, or OTHER.
+def validate_extraction(state: dict[str, Any]) -> dict[str, Any]:
+    evidence = list(state.get("evidence", []))
+    header = state.get("header_fields", {})
+    confidences: dict[str, float | None] = state.get("field_confidences", {})
+    line_items = state.get("line_items", [])
+    doc_type = state.get("document_type")
+    conflicts = state.get("duplicate_fields", [])
+    clamped = state.get("clamped_confidences", [])
 
-    Uses keyword matching on extracted text from SAP Document AI (DOX)
-    extraction results. This applies to all invoices (both Saudia Cargo
-    and Saudia Airline).
-    """
-    logger.info("Step 3: Determining invoice type...")
-    evidence = state.get("evidence", [])
-    extraction = state.get("classification_extraction", [])
-    extracted_values = build_lookup(extraction)
+    missing_required = [f for f in REQUIRED_FIELDS if not header.get(f)]
 
-    # Match on everything except address / bank / contact fields, which
-    # cause false hits (e.g. "Cargo Street", "Service Bank").
-    parts = [
-        v for k, v in extracted_values.items()
-        if not any(x in k.lower() for x in _NON_KEYWORD_PARTS)
-    ]
-    for item in state.get("line_items") or []:
-        if isinstance(item, dict):
-            parts.append(str(item.get("description") or ""))
-    combined = " ".join(parts).lower()
+    known = {name: conf for name, conf in confidences.items() if conf is not None}
 
-    def _has(words: list[str]) -> bool:
-        return any(re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", combined) for w in words)
-
-    invoice_type = InvoiceType.OTHER
-    reasons: list[str] = []
-
-    fuel_keywords = ["fuel", "jet fuel", "avgas", "jet-a", "jet a1", "aviation fuel",
-                     "fuel surcharge", "gallons", "litres", "uplift", "into-plane", "fueling", "refuel"]
-    if _has(fuel_keywords):
-        invoice_type = InvoiceType.FUEL
-        reasons.append("Fuel keywords detected in extracted text")
-
-    cargo_keywords = ["air waybill", "awb", "air freight", "general cargo", "air cargo",
-                     "cargo handling", "freight charges", "chargeable weight"]
-    if invoice_type == InvoiceType.OTHER and _has(cargo_keywords):
-        invoice_type = InvoiceType.CARGO
-        reasons.append("Cargo keywords detected in extracted text")
-
-    charter_keywords = ["charter", "acmi", "wet lease", "dry lease", "aircraft charter",
-                        "charter flight", "private flight", "air taxi"]
-    if invoice_type == InvoiceType.OTHER and _has(charter_keywords):
-        invoice_type = InvoiceType.CHARTER
-        reasons.append("Charter keywords detected in extracted text")
-
-    service_keywords = ["service", "services", "maintenance", "repair", "overhaul", "mro",
-                        "ground handling", "catering", "cleaning", "consulting",
-                        "professional services", "facility"]
-    if invoice_type == InvoiceType.OTHER and _has(service_keywords):
-        invoice_type = InvoiceType.SERVICE
-        reasons.append("Service keywords detected in extracted text")
-
-    if invoice_type == InvoiceType.OTHER:
-        reasons.append("No specific invoice type keywords detected -- classified as OTHER")
-
-    evidence.append(f"Invoice type: {invoice_type.value} (keyword match). " + "; ".join(reasons))
-    logger.info("Invoice type: %s (keyword match)", invoice_type.value)
-    return {**state, "invoice_type": invoice_type.value, "evidence": evidence}
-
-
-# ── Step 4: Extract Detailed Fields ────────────────────────────────────────
-
-
-def extract_detailed_fields(state: TriageState) -> TriageState:
-    """Parse pre-supplied extraction entities into header fields and line items.
-
-    This is a pure-data function — it reads the ``detailed_extraction`` list
-    from state (populated by the caller, not by an API call) and splits it
-    into header fields (name -> value with confidence) and line items.
-    """
-    logger.info("Step 4: Extracting detailed fields...")
-    evidence = state.get("evidence", [])
-    detailed_extraction = state.get("detailed_extraction", [])
-
-    header_fields: dict[str, Any] = {}
-    field_confidences: dict[str, float] = {}
-    line_items: list[dict[str, Any]] = []
-
-    for entity in detailed_extraction:
-        name = entity.get("name", "")
-        confidence = float(entity.get("confidence", 0.0) or 0.0)
-        value = extract_value(entity)
-        if not name:
+    # Flags cover every extracted field with a value. Low confidence is advisory.
+    field_flags: dict[str, dict[str, Any]] = {}
+    for name, value in header.items():
+        if not value:
             continue
-        if name == "line_items" or entity.get("type") == "collection":
-            continue
-        name = DOX_FIELD_ALIASES.get(name, name)  # documentNumber -> invoice_number, ...
-        header_fields[name] = value
-        field_confidences[name] = confidence
+        conf = known.get(name)
+        field_flags[name] = {
+            "confidence": conf,
+            "confidence_reported": conf is not None,
+            "is_low_confidence": conf is not None and conf < MIN_REQUIRED_FIELD_CONFIDENCE,
+        }
+    low_confidence = sorted(n for n, f in field_flags.items() if f["is_low_confidence"])
+    unreported = sorted(n for n, f in field_flags.items() if not f["confidence_reported"])
 
-    # Simulate a single line item from header data if no line items were
-    # explicitly provided and we have a total_amount.
-    if not line_items and not state.get("line_items") and header_fields.get("total_amount"):
-        line_items.append({
-            "item_number": "00001",
-            "description": header_fields.get("invoice_number", "Line item 1"),
-            "quantity": 1,
-            "unit_price": _to_float(header_fields.get("total_amount")),
-            "total_amount": _to_float(header_fields.get("total_amount")),
-            "gl_account": "", "cost_center": "", "tax_code": "",
-            "confidence": 0.0,
+    scored = [known[f] for f in REQUIRED_FIELDS if f in known]
+    if not scored:
+        scored = list(known.values())
+    overall: float | None = sum(scored) / len(scored) if scored else None
+
+    blocking: list[str] = []
+    advisory: list[str] = []
+
+    if missing_required:
+        blocking.append(f"Missing required fields: {', '.join(missing_required)}")
+    if overall is None:
+        blocking.append("Extraction reported no confidence scores")
+    elif overall < MIN_CONFIDENCE_THRESHOLD:
+        blocking.append(f"Overall confidence {overall:.2f} below threshold {MIN_CONFIDENCE_THRESHOLD}")
+    if not line_items:
+        blocking.append("No line items extracted")
+
+    if low_confidence:
+        advisory.append(f"Low-confidence fields: {', '.join(low_confidence)}")
+    if unreported:
+        advisory.append(f"Confidence not reported for: {', '.join(unreported)}")
+    if conflicts:
+        advisory.append(f"Conflicting values for: {', '.join(conflicts)} (highest-confidence value kept)")
+    if clamped:
+        advisory.append(f"Confidence out of range and clamped: {', '.join(clamped)}")
+    if doc_type in EXTRACTABLE_TYPES:
+        missing_advisory = [f for f in ADVISORY_FIELDS if not header.get(f)]
+        if missing_advisory:
+            advisory.append(f"Advisory fields missing: {', '.join(missing_advisory)}")
+
+    rules: list[dict[str, Any]] = []
+    for name in REQUIRED_FIELDS:
+        conf = known.get(name)
+        is_missing = name in missing_required
+        is_low = conf is not None and conf < MIN_REQUIRED_FIELD_CONFIDENCE
+        rules.append({
+            "rule_id": f"FIELD:{name}",
+            "description": f"{name} must be present and confidently extracted",
+            "present": {
+                "observed": "Missing" if is_missing else "Present",
+                "outcome": "FAIL" if is_missing else "PASS",
+                "blocking": True,
+            },
+            "confidence": {
+                "observed": None if conf is None else round(conf, 4),
+                "outcome": "UNKNOWN" if conf is None else ("WARNING" if is_low else "PASS"),
+                "blocking": False,
+            },
         })
 
-    # If line items were supplied in state (e.g. from source JSON), keep them
-    if state.get("line_items"):
-        line_items = state["line_items"]
+
+    if overall is None:
+        rules.append(_rule("OVERALL_CONFIDENCE", f"Overall confidence at least {MIN_CONFIDENCE_THRESHOLD}",
+                           "Not reported", "UNKNOWN", blocking=True))
+    else:
+        rules.append(_rule("OVERALL_CONFIDENCE", f"Overall confidence at least {MIN_CONFIDENCE_THRESHOLD}",
+                           f"{overall:.2f}",
+                           "FAIL" if overall < MIN_CONFIDENCE_THRESHOLD else "PASS", blocking=True))
+    rules.append(_rule("LINE_ITEMS_PRESENT", "At least one line item",
+                       str(len(line_items)), "PASS" if line_items else "FAIL", blocking=True))
+    if doc_type in EXTRACTABLE_TYPES:
+        for name in ADVISORY_FIELDS:
+            missing = not header.get(name)
+            rules.append(_rule(f"CONDITIONAL_FIELD:{name}", f"{name} should be present (advisory)",
+                               "Missing" if missing else "Present",
+                               "WARNING" if missing else "PASS", blocking=False))
+
+    review_required = bool(blocking)
+    review_reason = "; ".join(blocking) if blocking else None
+    result_confidence = overall if overall is not None else 0.0
 
     evidence.append(
-        f"Detailed extraction complete: {len(header_fields)} header fields, "
-        f"{len(line_items)} line items"
+        f"Validation: overall={result_confidence:.2f}, blocking={len(blocking)}, "
+        f"advisory={len(advisory)}, review_required={review_required}"
     )
-    logger.info("Detailed extraction: %d header fields, %d line items",
-                len(header_fields), len(line_items))
-    return {**state, "detailed_extraction": detailed_extraction,
-            "header_fields": header_fields, "field_confidences": field_confidences,
-            "line_items": line_items, "evidence": evidence}
-
-
-# ── Step 5: Validate Extraction ─────────────────────────────────────────────
-
-
-def validate_extraction(state: TriageState) -> TriageState:
-    """Validate extraction confidence and required fields."""
-    logger.info("Step 5: Validating extraction...")
-    evidence = state.get("evidence", [])
-    invoice_type = state.get("invoice_type", InvoiceType.OTHER.value)
-    header_fields = state.get("header_fields", {})
-    field_confidences = state.get("field_confidences", {})
-    line_items = state.get("line_items", [])
-
-    required_fields = REQUIRED_FIELDS_BY_INVOICE_TYPE.get(
-        invoice_type,
-        DEFAULT_REQUIRED_FIELDS,
-    )
-
-    conditional_fields = CONDITIONAL_FIELDS_BY_INVOICE_TYPE.get(
-        invoice_type,
-        [],
-    )
-
-    missing_required = [
-        field
-        for field in required_fields
-        if not header_fields.get(field)
-    ]
-
-    low_confidence = [
-        field
-        for field in required_fields
-        if field in field_confidences
-        and field_confidences[field] < MIN_REQUIRED_FIELD_CONFIDENCE
-    ]
-
-    missing_conditional = [
-        field
-        for field in conditional_fields
-        if not header_fields.get(field)
-    ]
-
-    missing_required = [
-        f for f in required_fields if f not in header_fields or not header_fields[f]
-    ]
-    low_confidence = [
-        f for f, conf in field_confidences.items()
-        if conf < MIN_REQUIRED_FIELD_CONFIDENCE and f in required_fields
-    ]
-
-    # Overall confidence = mean over the required fields that were found, so
-    # low-confidence optional fields (addresses, bank data...) don't force review.
-    scored = [field_confidences[f] for f in required_fields if f in field_confidences]
-    if not scored:
-        scored = list(field_confidences.values())
-    overall_confidence = sum(scored) / len(scored) if scored else 0.0
-
-    review_reasons: list[str] = []
-    if missing_required:
-        review_reasons.append(f"Missing required fields: {', '.join(missing_required)}")
-    if low_confidence:
-        review_reasons.append(f"Low confidence on required fields: {', '.join(low_confidence)}")
-    if overall_confidence < MIN_CONFIDENCE_THRESHOLD:
-        review_reasons.append(
-            f"Overall confidence {overall_confidence:.2f} below threshold {MIN_CONFIDENCE_THRESHOLD}"
-        )
-    if not line_items:
-        review_reasons.append("No line items extracted")
-
-    # Snapshot only rules evaluated in this stage, using the thresholds from this run.
-    finance_rules = []
-    for name in required_fields:
-        finance_rules.append({"rule_id": "REQUIRED_FIELD:" + name,
-            "description": "Required field for invoice type " + invoice_type,
-            "parameter": name + " must be present", "observed": "Present" if header_fields.get(name) else "Missing",
-            "outcome": "FAIL" if name in missing_required else "PASS"})
-        score = field_confidences.get(name)
-        finance_rules.append({"rule_id": "FIELD_CONFIDENCE:" + name,
-            "description": "Confidence of required field " + name,
-            "parameter": "Minimum confidence: " + str(MIN_REQUIRED_FIELD_CONFIDENCE),
-            "observed": str(score) if score is not None else "Not recorded",
-            "outcome": "UNKNOWN" if score is None else "FAIL" if score < MIN_REQUIRED_FIELD_CONFIDENCE else "PASS"})
-    finance_rules.extend([
-        {"rule_id": "OVERALL_CONFIDENCE", "description": "Mean extraction confidence over scored required fields (all scored fields if no required fields have scores)",
-         "parameter": "Minimum confidence: " + str(MIN_CONFIDENCE_THRESHOLD), "observed": str(overall_confidence),
-         "outcome": "FAIL" if overall_confidence < MIN_CONFIDENCE_THRESHOLD else "PASS"},
-        {"rule_id": "LINE_ITEMS_PRESENT", "description": "At least one line item must be extracted",
-         "parameter": "Minimum line item count: 1", "observed": str(len(line_items)), "outcome": "PASS" if line_items else "FAIL"},
-    ])
-    for name in conditional_fields:
-        finance_rules.append({"rule_id": "CONDITIONAL_FIELD:" + name,
-            "description": "Advisory conditional field for invoice type " + invoice_type,
-            "parameter": name + " should be present (advisory only)",
-            "observed": "Missing" if name in missing_conditional else "Present",
-            "outcome": "WARNING" if name in missing_conditional else "PASS"})
-
-    review_required = len(review_reasons) > 0
-    review_reason = "; ".join(review_reasons) if review_reasons else None
-
-    if missing_conditional:
-        evidence.append(
-            "Conditional fields missing: "
-            + ", ".join(missing_conditional)
-        )
-
-    evidence.append(
-        f"Validation: confidence={overall_confidence:.2f}, "
-        f"missing={len(missing_required)}, low_conf={len(low_confidence)}, "
-        f"review_required={review_required}"
-    )
+    evidence.extend(f"Advisory: {note}" for note in advisory)
     if review_required:
         evidence.append(f"Review reason: {review_reason}")
-    logger.info("Validation: confidence=%.2f, review_required=%s", overall_confidence, review_required)
-    return {**state, "finance_rules": finance_rules, "confidence": overall_confidence,
-            "missing_required_fields": missing_required,
-            "low_confidence_fields": low_confidence,
-            "review_required": review_required,
-            "review_reason": review_reason, "evidence": evidence}
+
+    return {
+        **state,
+        "finance_rules": rules,
+        "confidence": result_confidence,
+        "missing_required_fields": missing_required,
+        "low_confidence_fields": low_confidence,
+        "field_flags": field_flags,
+        "advisory_notes": advisory,
+        "review_required": review_required,
+        "review_reason": review_reason,
+        "evidence": evidence,
+    }
 
 
-# ── Step 6: Build Triage Result ─────────────────────────────────────────────
+# ── Step 4: result ─────────────────────────────────────────────────────────
+
+def review_node(state: dict[str, Any]) -> dict[str, Any]:
+    """Documents that are not invoices or credit notes go straight to review."""
+    doc_type = state.get("document_type", DocumentType.OTHER.value)
+    if doc_type == DocumentType.OTHER.value:
+        reason = "Document type could not be determined"
+    else:
+        reason = f"Document type '{doc_type}' is not an invoice or credit note; not sent to invoice extraction"
+    evidence = list(state.get("evidence", [])) + [f"Review required: {reason}"]
+    return {**state, "review_required": True, "review_reason": reason, "evidence": evidence}
 
 
-def build_triage_result(state: TriageState) -> TriageState:
-    """Build and return the strict JSON TriageResult."""
-    logger.info("Step 6: Building TriageResult...")
+def build_triage_result(state: dict[str, Any]) -> dict[str, Any]:
     result = TriageResult(
         document_type=state.get("document_type", DocumentType.OTHER.value),
-        invoice_type=state.get("invoice_type", InvoiceType.OTHER.value),
         extracted_header_fields=state.get("header_fields", {}),
+        field_flags=state.get("field_flags", {}),
         line_items=state.get("line_items", []),
         confidence=state.get("confidence", 0.0),
         evidence=state.get("evidence", []),
         review_required=state.get("review_required", True),
         review_reason=state.get("review_reason"),
         missing_fields=state.get("missing_required_fields", []),
+        low_confidence_fields=state.get("low_confidence_fields", []),
+        advisory_notes=state.get("advisory_notes", []),
         finance_rules=state.get("finance_rules", []),
-        workflow_steps=state.get("workflow_steps", []),
     )
-    result_dict = result.to_dict()
-    logger.debug("TriageResult:\n%s", result.to_json())
-    return {**state, "triage_result": result_dict}
-
-
-# ── Review Node ─────────────────────────────────────────────────────────────
-
-
-def review_node(state: TriageState) -> TriageState:
-    """Handle documents that require manual review."""
-    logger.info("Routing to REVIEW...")
-    evidence = state.get("evidence", [])
-    doc_type = state.get("document_type", DocumentType.OTHER.value)
-
-    if doc_type == DocumentType.OTHER.value:
-        reason = "Document type could not be determined (AI classification missing or invalid)"
-    else:
-        reason = (
-            f"Document type '{doc_type}' is not an invoice or credit note; "
-            "not sent to invoice extraction"
-        )
-
-    evidence.append(f"Review required: {reason}")
-    result = TriageResult(
-        document_type=doc_type,
-        invoice_type=state.get("invoice_type", InvoiceType.OTHER.value),
-        extracted_header_fields=state.get("header_fields", {}),
-        line_items=state.get("line_items", []),
-        confidence=state.get("confidence", 0.0),
-        evidence=evidence, review_required=True, review_reason=reason,
-    )
-    return {**state, "review_required": True, "review_reason": reason,
-            "triage_result": result.to_dict(), "evidence": evidence}
+    return {**state, "triage_result": result.to_dict()}
