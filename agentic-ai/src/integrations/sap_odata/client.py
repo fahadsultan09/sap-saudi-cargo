@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import ssl
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -9,6 +11,8 @@ import httpx
 from .config import ODataConfig
 
 logger = logging.getLogger("sap_odata")
+
+AGENTIC_AI_ROOT = Path(__file__).resolve().parents[3]  # the agentic-ai folder
 
 
 class ODataError(Exception):
@@ -35,6 +39,31 @@ def odata_quote(value: str) -> str:
     return str(value).replace("'", "''")
 
 
+def find_ca_bundle(path: str) -> Path:
+    """The certificate file: as given (relative to the current folder), else relative to the agentic-ai folder."""
+    given = Path(path).expanduser()
+    for candidate in ([given] if given.is_absolute() else [Path.cwd() / given, AGENTIC_AI_ROOT / given]):
+        if candidate.is_file():
+            return candidate
+    raise ODataError(ODataError.NOT_CONFIGURED, f"SAP_ODATA_CA_BUNDLE file not found: {path}")
+
+
+def build_verify(config: ODataConfig) -> bool | ssl.SSLContext:
+    """How httpx checks SAP's certificate: the pinned certificate file if one is configured, else the TLS setting."""
+    if not config.ca_bundle:
+        return config.verify_tls
+    bundle = find_ca_bundle(config.ca_bundle)
+    try:
+        context = ssl.create_default_context(cafile=str(bundle))
+    except (ssl.SSLError, OSError) as exc:
+        raise ODataError(ODataError.NOT_CONFIGURED, f"SAP_ODATA_CA_BUNDLE is not a valid certificate file: {bundle}") from exc
+    # Python 3.13+ verifies strictly by default and refuses a trusted certificate that is not marked as a CA;
+    # SAP's self-signed certificate has no extensions at all. Only that one check is switched off: the server
+    # must still present exactly this certificate, and its host name and expiry date are still checked.
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return context
+
+
 class ODataClient:
     def __init__(self, config: ODataConfig, *, transport: httpx.BaseTransport | None = None):
         missing = config.missing_settings()
@@ -44,7 +73,7 @@ class ODataClient:
         self._http = httpx.Client(
             auth=httpx.BasicAuth(config.user, config.password),
             timeout=config.timeout_seconds,
-            verify=config.verify,
+            verify=build_verify(config),
             transport=transport,
             headers={"Accept": "application/json"},
         )
