@@ -251,6 +251,8 @@ class APAgentOrchestrator:
                                 name: check.get("status")
                                 for name, check in matching.get("checks", {}).items()
                             },
+                            "success": bool(matching.get("success", False)),
+                            "steps": matching.get("steps", []),
                         },
                     )
                 )
@@ -511,6 +513,7 @@ class APAgentOrchestrator:
             validation["agents"]["verifier"] = {
                 "status": "failed" if matching.get("status") == "ERROR" else "completed",
                 "result": matching.get("result", "UNKNOWN"),
+                "success": bool(matching.get("success", False)),
                 "reason_codes": matching.get("reason_codes", []),
                 "missing_evidence": matching.get("missing_evidence", []),
             }

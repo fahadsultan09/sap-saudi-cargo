@@ -40,6 +40,68 @@ def _sap_failure(exc: Exception) -> dict[str, Any]:
     return _result("UNKNOWN", [kind], ["sap_data"], error=str(exc) if getattr(exc, "kind", None) else type(exc).__name__)
 
 
+# Short phrases for the messages shown on the review screen.
+REASON_TEXT = {
+    "PO_NUMBER_MISSING": "the invoice has no PO number",
+    "SAP_PO_CONTEXT_UNAVAILABLE": "no SAP data source answered for this PO",
+    "PO_NOT_FOUND_IN_SAP": "the PO is not in SAP",
+    "SAP_UNREACHABLE": "SAP could not be reached",
+    "SAP_AUTH_FAILED": "SAP rejected the user name or password",
+    "SAP_NOT_AUTHORIZED": "the SAP user is not authorized for this service",
+    "SAP_SERVICE_NOT_FOUND": "the SAP service was not found",
+    "SAP_REQUEST_REJECTED": "SAP rejected the request",
+    "SAP_SERVER_ERROR": "SAP reported a server error",
+    "SAP_ODATA_NOT_CONFIGURED": "the SAP OData service is not configured",
+    "SAP_RESPONSE_INVALID": "SAP returned an unreadable answer",
+    "SUPPLIER_MISMATCH": "the supplier differs from the PO",
+    "COMPANY_CODE_MISMATCH": "the company code differs from the PO",
+    "CURRENCY_MISMATCH": "the currency differs from the PO",
+    "INVOICE_EXCEEDS_PO_AVAILABLE_AMOUNT": "the invoice amount is above the PO amount",
+    "PO_HAS_NO_SERVICE_LINES": "the PO has no service lines",
+    "INVOICE_LINES_MISSING": "the invoice has no line items",
+    "LINE_AMOUNT_MISSING": "an invoice line has no amount",
+    "LINE_NOT_ON_PO": "an invoice line matches no PO service line",
+    "LINE_EXCEEDS_PO_LINE": "an invoice line is above its PO service line",
+    "NO_SERVICE_ENTRY_SHEET": "no service entry sheet exists",
+    "SES_NOT_FOUND": "the referenced service entry sheet does not exist",
+    "SES_NOT_ACCEPTED": "the service entry sheet is not accepted",
+    "DUPLICATE_INVOICE": "the invoice already exists in SAP",
+    "SUPPLIER_ID_MISSING_FOR_DUPLICATE_CHECK": "the vendor number is missing",
+    "INVOICE_NUMBER_MISSING_FOR_DUPLICATE_CHECK": "the invoice number is missing",
+}
+
+
+def _why(check: dict[str, Any]) -> str:
+    codes = check.get("reason_codes") or []
+    if codes:
+        return "; ".join(REASON_TEXT.get(code, code) for code in codes)
+    missing = check.get("missing_evidence") or []
+    return "missing " + ", ".join(missing) if missing else "no reason given"
+
+
+def _step(step: str, label: str, status: str, message: str, reasons: list[str] | None = None,
+          details: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One screen step. `success` is the tick (PASS or not applicable); `ran` = the step reached a verdict."""
+    return {"step": step, "label": label, "ran": status in {PASS, FAIL, "NOT_APPLICABLE"},
+            "success": status in {PASS, "NOT_APPLICABLE"}, "status": status, "message": message,
+            "reason_codes": reasons or [], "details": details or {}}
+
+
+def _step_from_check(step: str, label: str, check: dict[str, Any], ok: str, na: str = "") -> dict[str, Any]:
+    status = check["status"]
+    if status == PASS:
+        message = ok
+    elif status == "NOT_APPLICABLE":
+        message = na or ok
+    elif status == "NOT_RUN":
+        message = "Not run for this SAP data source."
+    elif status == FAIL:
+        message = f"Failed: {_why(check)}."
+    else:
+        message = f"Not checked: {_why(check)}."
+    return _step(step, label, status, message, check["reason_codes"], check["details"])
+
+
 class SAPReadOnlyPort(Protocol):
     """Read-only boundary. Implementations must never write to SAP.
 
@@ -76,9 +138,10 @@ class VerifierMatchingAgent:
         if not po_number:
             reason = ["PO_NUMBER_MISSING"]
             checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses", "duplicate")}
-            return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks)
+            return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks, po_state="no_number")
 
         observation, failure = sap_observation, None
+        asked_reader = observation is None and self.sap_reader is not None
         if observation is None and self.sap_reader is not None:
             try:
                 observation = self.sap_reader.get_purchase_order_context(po_number, invoice.get("supplier_id"))
@@ -86,6 +149,9 @@ class VerifierMatchingAgent:
                 failure = _sap_failure(exc)
         if failure is not None:
             return self._without_context(po_number, failure["reason_codes"], failure["missing_evidence"], failure)
+        if not observation and asked_reader:
+            # SAP answered and has no such PO: that is a finding, not missing evidence.
+            return self._without_context(po_number, ["PO_NOT_FOUND_IN_SAP"], [], po_state="not_found")
         if not observation:
             return self._without_context(po_number, ["SAP_PO_CONTEXT_UNAVAILABLE"], ["read_only_sap_po_context"])
 
@@ -114,13 +180,16 @@ class VerifierMatchingAgent:
         return self._output(result, reasons, missing, po_number, evidence, checks)
 
     def _without_context(self, po_number: str, reasons: list[str], missing: list[str],
-                         failure: dict[str, Any] | None = None) -> dict[str, Any]:
+                         failure: dict[str, Any] | None = None, po_state: str = "unavailable") -> dict[str, Any]:
         checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses", "duplicate")}
-        checks["po"] = failure or _result(UNKNOWN, reasons, missing)
-        return self._output(UNKNOWN, reasons, missing, po_number, [], checks)
+        not_found = po_state == "not_found"
+        checks["po"] = failure or _result(FAIL if not_found else UNKNOWN, reasons, missing)
+        return self._output(FAIL if not_found else UNKNOWN, reasons, missing, po_number, [], checks,
+                            po_state="error" if failure else po_state)
 
     def _output(self, result: str, reason_codes: list[str], missing: list[str], po_number: str,
-                evidence: list[dict[str, Any]], checks: dict[str, dict[str, Any]]) -> dict[str, Any]:
+                evidence: list[dict[str, Any]], checks: dict[str, dict[str, Any]],
+                po_state: str = "found") -> dict[str, Any]:
         return {
             "agent": self.name,
             "status": COMPLETED,
@@ -132,8 +201,64 @@ class VerifierMatchingAgent:
             "recommendation": "continue_to_other_checks" if result == PASS else "manual_review",
             "evidence": evidence,
             "po_number": po_number,
+            "success": result == PASS,
             "checks": checks,
+            "steps": self._steps(po_number, checks, po_state),
         }
+
+    # ------------------------------------------------------------------ steps for the review screen
+    def _steps(self, po_number: str, checks: dict[str, dict[str, Any]], po_state: str) -> list[dict[str, Any]]:
+        """Every screen step with a boolean `success`, in screen order. po_state: found | not_found |
+        no_number | unavailable | error."""
+        po, lines, ses, duplicate = (checks[name] for name in ("po", "lines", "ses", "duplicate"))
+        steps = [_step("first_approval", "First approval", "NOT_IMPLEMENTED",
+                       "The approval matrix is not connected yet.")]
+        if po_state == "found":
+            steps += [_step("po_lookup", "PO lookup", PASS, f"PO {po_number} found in SAP."),
+                      _step("po_request", "PO request", PASS, "No request to the Operations department is needed.")]
+        elif po_state == "not_found":
+            steps += [_step("po_lookup", "PO lookup", FAIL, f"PO {po_number} was not found in SAP.",
+                            ["PO_NOT_FOUND_IN_SAP"]),
+                      _step("po_request", "PO request", FAIL,
+                            "The PO is not in SAP: a request to the Operations department is needed.")]
+        else:
+            steps += [_step("po_lookup", "PO lookup", UNKNOWN, f"PO lookup did not complete: {_why(po)}.",
+                            po["reason_codes"]),
+                      _step("po_request", "PO request", UNKNOWN, "Not checked: the PO lookup did not complete.",
+                            po["reason_codes"])]
+
+        header = po if po_state == "found" else _result(UNKNOWN, po["reason_codes"], po["missing_evidence"])
+        skipped = header["details"].get("skipped_checks")
+        steps.append(_step_from_check(
+            "po_header", "PO details", header,
+            "Supplier, currency and amount agree with the PO." + (" Company code was not compared." if skipped else "")))
+
+        compared = len(lines["details"].get("lines", []))
+        steps.append(_step_from_check("line_matching", "G/L & matching", lines,
+                                      f"{compared} of {compared} invoice lines matched PO service lines."))
+
+        sheets = ses["details"].get("sheets", [])
+        sheet = ses["details"].get("referenced") or next((x["number"] for x in sheets if x.get("is_accepted")), "")
+        steps.append(_step_from_check("ses_lookup", "SES lookup", ses,
+                                      f"Service entry sheet {sheet} is accepted.",
+                                      "No service entry sheet is required for this PO."))
+        if ses["status"] in {PASS, "NOT_APPLICABLE"}:
+            steps.append(_step("ses_request", "SES request", PASS, "No request is needed."))
+        elif ses["status"] == FAIL:
+            steps.append(_step("ses_request", "SES request", FAIL,
+                               "A request for an accepted service entry sheet is needed.", ses["reason_codes"]))
+        else:
+            steps.append(_step("ses_request", "SES request", UNKNOWN,
+                               f"Not checked: {_why(ses)}.", ses["reason_codes"]))
+
+        existing = ", ".join(f"{x.get('supplier_invoice')}/{x.get('fiscal_year')}"
+                             for x in duplicate["details"].get("existing", []))
+        step = _step_from_check("duplicate_check", "Duplicate check", duplicate,
+                                "No invoice with this vendor and reference exists in SAP.")
+        if duplicate["status"] == FAIL and existing:
+            step["message"] = f"Failed: the invoice already exists in SAP ({existing})."
+        steps.append(step)
+        return steps
 
     # ------------------------------------------------------------------ PO header
     def _check_header(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:

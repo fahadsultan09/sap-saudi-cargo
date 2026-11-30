@@ -53,6 +53,10 @@ def main() -> int:
     print(f"missing evidence: {result['missing_evidence'] or '-'}\n")
     for name, check in result["checks"].items():
         print(f"[{check['status']:<14}] {name:<9} reasons: {check['reason_codes'] or '-'}")
+    print(f"\nSTEPS (overall success: {result['success']})")
+    for step in result["steps"]:
+        flag = "true " if step["success"] else "false"
+        print(f"  [{flag}] {step['label']:<16} {step['status']:<16} {step['message']}")
     print("\nFull detail:")
     print(json.dumps(result["checks"], indent=2, default=str))
     return 0

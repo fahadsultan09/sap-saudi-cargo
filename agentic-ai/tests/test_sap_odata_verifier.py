@@ -87,10 +87,10 @@ def test_no_po_number_stops_at_unknown_and_makes_no_sap_call():
     assert fake.requests == []
 
 
-def test_po_unknown_to_sap_is_unknown():
+def test_po_not_in_sap_is_a_fail_with_its_own_reason():
     result = verifier(FakeSAP()).run(invoice())
-    assert result["result"] == "UNKNOWN"
-    assert result["reason_codes"] == ["SAP_PO_CONTEXT_UNAVAILABLE"]
+    assert result["result"] == "FAIL" and result["success"] is False
+    assert result["reason_codes"] == ["PO_NOT_FOUND_IN_SAP"] and result["missing_evidence"] == []
 
 
 def test_line_amount_not_on_po_fails():
@@ -260,3 +260,75 @@ def test_skip_company_code_ignores_a_missing_value_but_still_catches_a_real_mism
     assert relaxed["checks"]["po"]["details"]["skipped_checks"] == ["company_code"]
     other = verifier(good_sap(sheets=[sheet(company="2000")]), SAP_ODATA_SKIP_COMPANY_CODE="true").run(invoice())
     assert other["checks"]["po"]["reason_codes"] == ["COMPANY_CODE_MISMATCH"]
+
+
+STEP_KEYS = ["first_approval", "po_lookup", "po_request", "po_header", "line_matching", "ses_lookup", "ses_request",
+             "duplicate_check"]
+
+
+def steps_of(result):
+    assert [x["step"] for x in result["steps"]] == STEP_KEYS
+    assert all(isinstance(x["success"], bool) and isinstance(x["ran"], bool) for x in result["steps"])
+    return {x["step"]: x for x in result["steps"]}
+
+
+def test_steps_all_succeed_on_a_clean_invoice():
+    result = verifier(good_sap()).run(invoice())
+    steps = steps_of(result)
+    assert result["success"] is True
+    assert {k: v["success"] for k, v in steps.items() if k != "first_approval"} == {
+        k: True for k in STEP_KEYS if k != "first_approval"}
+    assert steps["first_approval"]["success"] is False and steps["first_approval"]["status"] == "NOT_IMPLEMENTED"
+    assert steps["line_matching"]["message"] == "1 of 1 invoice lines matched PO service lines."
+    assert steps["ses_lookup"]["message"] == "Service entry sheet 1000000227 is accepted."
+
+
+def test_steps_when_the_po_is_not_in_sap():
+    steps = steps_of(verifier(FakeSAP()).run(invoice()))
+    assert steps["po_lookup"]["status"] == "FAIL" and steps["po_lookup"]["ran"] is True
+    assert steps["po_request"]["success"] is False and "Operations" in steps["po_request"]["message"]
+    assert steps["line_matching"]["status"] == "UNKNOWN" and steps["line_matching"]["ran"] is False
+    assert steps["line_matching"]["message"] == "Not checked: the PO is not in SAP."
+
+
+def test_steps_show_which_check_failed_and_why():
+    result = verifier(good_sap(sheets=[sheet(approval="")], invoices=[{"SupplierInvoice": "5100000001",
+                                                                       "FiscalYear": "2026", "CompanyCode": "1000"}])
+                      ).run(invoice(line_items=[{"description": "Gardening", "total_amount": "75.00"}]))
+    steps = steps_of(result)
+    assert steps["line_matching"]["success"] is False and "no PO service line" in steps["line_matching"]["message"]
+    assert steps["ses_lookup"]["status"] == "FAIL" and steps["ses_request"]["status"] == "FAIL"
+    assert steps["duplicate_check"]["message"] == "Failed: the invoice already exists in SAP (5100000001/2026)."
+    assert steps["po_lookup"]["success"] is True and result["success"] is False
+
+
+def test_steps_for_sap_errors_and_missing_po_number_are_unknown_and_not_run():
+    for result, code in ((verifier(FakeSAP(status=401)).run(invoice()), "SAP_AUTH_FAILED"),
+                         (verifier(good_sap()).run(invoice(po_number="")), "PO_NUMBER_MISSING")):
+        steps = steps_of(result)
+        assert steps["po_lookup"]["status"] == "UNKNOWN" and steps["po_lookup"]["ran"] is False
+        assert code in steps["po_lookup"]["reason_codes"] and result["success"] is False
+
+
+def test_ses_not_required_for_a_po_without_services_counts_as_success():
+    sap = good_sap(lines=[], sheets=[], dept=[{"PurchaseOrder": "4200001310", "Department": "D1"}])
+    steps = steps_of(verifier(sap).run(invoice()))
+    assert steps["ses_lookup"]["status"] == "NOT_APPLICABLE" and steps["ses_lookup"]["success"] is True
+    assert steps["ses_request"]["success"] is True
+
+
+def test_verifier_trace_entry_carries_success_and_steps():
+    from agents.mock_agents import MockClassifierAgent, MockScannerAgent
+    from agents.orchestrator import APAgentOrchestrator
+
+    class Rules:
+        def run(self, **kwargs):
+            return {"review_required": False, "missing_fields": []}
+
+    flow = APAgentOrchestrator(classifier=MockClassifierAgent(), scanner=MockScannerAgent(), rules=Rules(),
+                               verifier=verifier(good_sap()))
+    result = flow.run("invoice.pdf", "invoice.pdf", extended_context={"invoice_fields": invoice()})
+    details = [t for t in result.agent_trace if t.agent == "VERIFIER"][0].details
+    assert details["success"] is True and [s["step"] for s in details["steps"]] == STEP_KEYS
+    assert details["steps"] == result.validation["verifier_matching"]["steps"]
+    assert [s["success"] for s in details["steps"]][1:] == [True] * 7
