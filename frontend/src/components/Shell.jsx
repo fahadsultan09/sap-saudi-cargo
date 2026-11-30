@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { canApprove, config, saveUserId } from "../lib/config";
 import { apiJson, signOutUrl } from "../lib/api";
 import "../reference-portal.css";
@@ -9,7 +9,17 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
   const [reviewCount, setReviewCount] = useState(5);
   const location = useLocation();
+  const navigate = useNavigate();
   const searchInputRef = useRef(null);
+
+  // Header search state
+  const searchBoxRef = useRef(null);
+  const searchReqId = useRef(0);
+  const casesCache = useRef({ items: [], loadedAt: 0, loading: null });
+  const [searchText, setSearchText] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
 
   function handleSignOut() {
     setRoleDropdownOpen(false);
@@ -31,6 +41,112 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  // Pages through /api/v1/cases (max 200 per call) and caps at 2000 cases.
+  async function loadAllCases() {
+    const all = [];
+    for (let offset = 0; offset < 2000; offset += 200) {
+      const data = await apiJson("GET", `/api/v1/cases?limit=200&offset=${offset}`);
+      const items = data?.items || [];
+      all.push(...items);
+      if (items.length < 200 || all.length >= (data?.total ?? 0)) break;
+    }
+    return all;
+  }
+
+  // Reuses the cache for 60 seconds. Concurrent calls share one request.
+  function getCases() {
+    const cache = casesCache.current;
+    if (Date.now() - cache.loadedAt < 60000) return Promise.resolve(cache.items);
+    if (!cache.loading) {
+      cache.loading = loadAllCases()
+        .then((items) => {
+          cache.items = items;
+          cache.loadedAt = Date.now();
+          return items;
+        })
+        .finally(() => {
+          cache.loading = null;
+        });
+    }
+    return cache.loading;
+  }
+
+  // Partial, case-insensitive match on PO, invoice number, supplier name and supplier id.
+  // Exact PO or invoice hits first, then starts-with, then contains.
+  function filterCases(items, text) {
+    const t = text.toLowerCase();
+    const ranked = [];
+    for (const c of items) {
+      const po = String(c.po_number || "").toLowerCase();
+      const inv = String(c.invoice_number || "").toLowerCase();
+      const name = String(c.supplier_name || "").toLowerCase();
+      const sid = String(c.supplier_id || "").toLowerCase();
+
+      let rank = null;
+      if (po === t || inv === t) rank = 0;
+      else if (po.startsWith(t) || inv.startsWith(t) || name.startsWith(t)) rank = 1;
+      else if (po.includes(t) || inv.includes(t) || name.includes(t) || sid.includes(t)) rank = 2;
+
+      if (rank !== null) ranked.push({ rank, item: { ...c, case_id: c.id } });
+    }
+    ranked.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        String(b.item.created_at).localeCompare(String(a.item.created_at))
+    );
+    return ranked.slice(0, 8).map((r) => r.item);
+  }
+
+  useEffect(() => {
+    const text = searchText.trim();
+    if (text.length < 2) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+    const reqId = ++searchReqId.current;
+    setSearchLoading(true);
+    getCases()
+      .then((items) => {
+        if (reqId !== searchReqId.current) return; // a newer search started
+        setSearchResults(filterCases(items, text));
+      })
+      .catch(() => {
+        if (reqId === searchReqId.current) setSearchResults([]);
+      })
+      .finally(() => {
+        if (reqId === searchReqId.current) setSearchLoading(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchText]);
+
+  // Close the dropdown when clicking outside the search box.
+  useEffect(() => {
+    function onDocClick(e) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  function openCase(item) {
+    setSearchOpen(false);
+    setSearchText("");
+    setSearchResults([]);
+    navigate(`/cases/${item.case_id}`); // change this to match your router
+  }
+
+  function handleSearchKeyDown(e) {
+    if (e.key === "Escape") {
+      setSearchOpen(false);
+      e.currentTarget.blur();
+    } else if (e.key === "Enter" && searchResults.length > 0) {
+      openCase(searchResults[0]);
+    }
+  }
 
   const user = localUser;
   const displayName = session?.name || user?.name || "Faizan Saleem";
@@ -101,20 +217,61 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
         </div>
 
         <div className="ref-header-center">
-          <div className="ref-search-capsule">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.65 }}>
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input
-              type="text"
-              ref={searchInputRef}
-              className="ref-search-input"
-              placeholder="Search invoices, PO numbers, suppliers, or ledger accounts..."
-            />
-            <span className="ref-search-shortcut-badge">
-              ⌘K
-            </span>
+          <div className="ref-search-wrap" ref={searchBoxRef}>
+            <div className="ref-search-capsule">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.65 }}>
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="text"
+                ref={searchInputRef}
+                className="ref-search-input"
+                placeholder="Search invoices, PO numbers, suppliers, or ledger accounts..."
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onFocus={() => {
+                  setSearchOpen(true);
+                  getCases().catch(() => {}); // warm the cache
+                }}
+                onKeyDown={handleSearchKeyDown}
+              />
+            </div>
+
+            {searchOpen && searchText.trim().length >= 2 && (
+              <div className="ref-search-dropdown">
+                {searchLoading && searchResults.length === 0 && (
+                  <div className="ref-search-empty">Searching...</div>
+                )}
+                {!searchLoading && searchResults.length === 0 && (
+                  <div className="ref-search-empty">No matching invoices</div>
+                )}
+                {searchResults.map((item) => (
+                  <button
+                    key={item.case_id}
+                    type="button"
+                    className="ref-search-item"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => openCase(item)}
+                  >
+                    <div className="ref-search-item-main">
+                      <strong>{item.invoice_number || "No invoice number"}</strong>
+                      <span>{item.supplier_name || "Unknown supplier"}</span>
+                    </div>
+                    <div className="ref-search-item-meta">
+                      {item.po_number && <span>PO {item.po_number}</span>}
+                      {item.total_amount && (
+                        <span>{item.currency} {item.total_amount}</span>
+                      )}
+                      <span className="ref-search-status">{item.status}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

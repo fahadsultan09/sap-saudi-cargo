@@ -171,6 +171,64 @@ def list_cases(
         "offset": offset,
     }
 
+@app.get("/api/v1/cases/search", dependencies=[Depends(service_auth)])
+def search_cases(
+    po_number: str | None = Query(default=None),
+    supplier_name: str | None = Query(default=None),
+    supplier_id: str | None = Query(default=None),
+    invoice_number: str | None = Query(default=None),
+    company_code: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    """Find cases by PO number, vendor name, or other key fields. Filters are ANDed.
+    po_number, supplier_id, invoice_number and company_code are exact (case-insensitive).
+    supplier_name is a partial match."""
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    def exact(column: str, value: str | None) -> None:
+        if value and value.strip():
+            clauses.append(f"lower(trim(coalesce({column},''))) = ?")
+            params.append(value.strip().casefold())
+
+    exact("po_number", po_number)
+    exact("supplier_id", supplier_id)
+    exact("invoice_number", invoice_number)
+    exact("company_code", company_code)
+
+    if supplier_name and supplier_name.strip():
+        clauses.append("lower(coalesce(supplier_name,'')) LIKE ? ESCAPE '\\'")
+        params.append(f"%{_like_escape(supplier_name.strip().casefold())}%")
+    if status_filter:
+        clauses.append("status = ?")
+        params.append(status_filter.upper())
+
+    if not clauses:
+        raise HTTPException(
+            400,
+            "Give at least one search field: po_number, supplier_name, supplier_id, invoice_number, company_code or status",
+        )
+
+    where = " AND ".join(clauses)
+    with connect() as c:
+        rows = c.execute(
+            "SELECT id,status,invoice_number,supplier_id,supplier_name,company_code,po_number,total_amount,currency,created_at "
+            f"FROM cases WHERE {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        ).fetchall()
+        total = c.execute(
+            f"SELECT COUNT(*) n FROM cases WHERE {where}", params
+        ).fetchone()["n"]
+
+    return {
+        "items": [{"case_id": r["id"], **{k: r[k] for k in r.keys() if k != "id"}} for r in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
 
 @app.post("/api/v1/cases/upload", dependencies=[Depends(service_auth)])
 async def upload_invoice(
@@ -1309,3 +1367,6 @@ def decide(
             {"role": actor.role, "from": current, "to": target},
         )
     return {"case_id": case_id, "status": target, "version": row["version"] + 1}
+
+def _like_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
