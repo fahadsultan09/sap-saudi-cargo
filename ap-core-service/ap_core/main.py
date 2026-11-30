@@ -134,43 +134,6 @@ def health():
     return {"status": "ok", "service": "ap-core", "version": "0.1.0"}
 
 
-@app.get("/api/v1/cases/{case_id}", dependencies=[Depends(service_auth)])
-def get_case(case_id: str):
-    with connect() as c:
-        row = c.execute("SELECT * FROM cases WHERE id=?", (case_id,)).fetchone()
-    if not row:
-        raise HTTPException(404, "Case not found")
-    return case_dict(row)
-
-
-@app.get("/api/v1/cases", dependencies=[Depends(service_auth)])
-def list_cases(
-    status_filter: str | None = Query(default=None, alias="status"),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-):
-    with connect() as c:
-        if status_filter:
-            rows = c.execute(
-                "SELECT * FROM cases WHERE status=? ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (status_filter.upper(), limit, offset),
-            ).fetchall()
-            total = c.execute(
-                "SELECT COUNT(*) n FROM cases WHERE status=?", (status_filter.upper(),)
-            ).fetchone()["n"]
-        else:
-            rows = c.execute(
-                "SELECT * FROM cases ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
-            total = c.execute("SELECT COUNT(*) n FROM cases").fetchone()["n"]
-    return {
-        "items": [case_dict(r) for r in rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
-
 @app.get("/api/v1/cases/search", dependencies=[Depends(service_auth)])
 def search_cases(
     po_number: str | None = Query(default=None),
@@ -224,6 +187,51 @@ def search_cases(
 
     return {
         "items": [{"case_id": r["id"], **{k: r[k] for k in r.keys() if k != "id"}} for r in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@app.get("/api/v1/cases/{case_id}", dependencies=[Depends(service_auth)])
+def get_case(case_id: str):
+    with connect() as c:
+        row = c.execute("SELECT * FROM cases WHERE id=?", (case_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Case not found")
+    return case_dict(row)
+
+
+@app.get("/api/v1/cases", dependencies=[Depends(service_auth)])
+def list_cases(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    # status can be one or several, comma separated: ?status=NEEDS_REVIEW,RETURNED
+    statuses = (
+        [x.strip().upper() for x in status_filter.split(",") if x.strip()]
+        if status_filter
+        else []
+    )
+    with connect() as c:
+        if statuses:
+            marks = ",".join("?" * len(statuses))
+            rows = c.execute(
+                f"SELECT * FROM cases WHERE status IN ({marks}) ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (*statuses, limit, offset),
+            ).fetchall()
+            total = c.execute(
+                f"SELECT COUNT(*) n FROM cases WHERE status IN ({marks})", statuses
+            ).fetchone()["n"]
+        else:
+            rows = c.execute(
+                "SELECT * FROM cases ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+            total = c.execute("SELECT COUNT(*) n FROM cases").fetchone()["n"]
+    return {
+        "items": [case_dict(r) for r in rows],
         "total": total,
         "limit": limit,
         "offset": offset,
