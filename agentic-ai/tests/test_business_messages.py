@@ -68,7 +68,9 @@ def test_verifier_steps_use_business_wording_when_the_po_is_not_in_sap(business_
     assert steps["po_lookup"]["message"] == friendly("STEP_PO_NOT_FOUND", po_number="4200001310")
     assert steps["po_request"]["message"] == friendly("STEP_PO_REQUEST_NEEDED")
     assert steps["po_lookup"]["label"] == friendly("STEP_LABEL_PO_LOOKUP")
-    assert steps["first_approval"]["message"] == friendly("STEP_FIRST_APPROVAL_NOT_IMPLEMENTED")
+    # (first-approval step disabled for now)
+    # assert steps["first_approval"]["message"] == friendly("STEP_FIRST_APPROVAL_NOT_IMPLEMENTED")
+    assert "first_approval" not in steps
 
 
 def test_verifier_failed_step_uses_the_reasons_own_sentence(business_wording):

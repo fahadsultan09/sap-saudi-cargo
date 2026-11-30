@@ -70,3 +70,32 @@ def test_unknown_or_missing_po_is_not_found(agent):
 def test_missing_amount_leaves_the_check_incomplete(agent):
     verdict = agent.run(invoice("4500012345", "Gulf Aviation Supplies Co.", "SAR", "", "2026-10-01"))
     assert verdict["status"] == "INCOMPLETE"
+
+
+class _NoPoReader:
+    """An Excel export that does not have the PO."""
+
+    def get_purchase_order_context(self, po_number, supplier_id=None):
+        return None
+
+
+def test_live_sap_found_the_po_so_source_check_does_not_say_it_is_missing():
+    verdict = SourceCheckAgent(_NoPoReader(), ExcelSAPFinanceReader()).run(
+        {"po_number": "4200000001"}, live_po_found=True)
+    assert verdict["status"] == "INCOMPLETE"
+    assert verdict["discrepancies"] == []
+    assert "exists in SAP" in verdict["summary"] and "not found" not in verdict["summary"]
+    assert [(r["check"], r["result"]) for r in verdict["comparisons"]] == [("purchase_order", "MATCH")]
+    assert verdict["source"] == "SAP_ODATA"
+
+
+@pytest.mark.parametrize("live", [None, False])
+def test_without_a_live_answer_a_po_missing_from_the_export_is_still_not_found(live):
+    verdict = SourceCheckAgent(_NoPoReader(), ExcelSAPFinanceReader()).run({"po_number": "4200000001"}, live_po_found=live)
+    assert verdict["status"] == "NOT_FOUND"
+    assert "was not found" in verdict["summary"]
+
+
+def test_a_po_that_is_in_the_export_is_compared_in_full_even_when_live_sap_found_it(agent):
+    verdict = agent.run(invoice("4500012345", "Gulf Aviation Supplies Co.", "SAR", "57500.00", "2026-10-01"), live_po_found=True)
+    assert verdict["status"] == "MATCH"

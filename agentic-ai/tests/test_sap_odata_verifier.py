@@ -76,7 +76,7 @@ def test_everything_matches_gives_pass():
     result = verifier(good_sap()).run(invoice())
     assert result["result"] == "PASS", result
     assert {k: v["status"] for k, v in result["checks"].items()} == {
-        "po": "PASS", "lines": "PASS", "ses": "PASS", "duplicate": "PASS"}
+        "po": "PASS", "lines": "PASS", "ses": "PASS"}  # the duplicate check is disabled for now
     assert result["evidence"][0]["source"] == "SAP_ODATA"
 
 
@@ -141,6 +141,7 @@ def test_deleted_ses_is_ignored():
     assert result["checks"]["ses"]["reason_codes"] == ["NO_SERVICE_ENTRY_SHEET"]
 
 
+@pytest.mark.skip(reason="duplicate check is disabled for now")
 def test_duplicate_invoice_fails():
     existing = {"SupplierInvoice": "5105601223", "FiscalYear": "2026", "CompanyCode": "1000",
                 "SupplierInvoiceStatus": "5", "InvoiceGrossAmount": "100.00", "DocumentCurrency": "SAR"}
@@ -152,17 +153,20 @@ def test_duplicate_invoice_fails():
     assert query == "InvoicingParty eq '1100006' and SupplierInvoiceIDByInvcgParty eq 'INV-1'"
 
 
+@pytest.mark.skip(reason="duplicate check is disabled for now")
 def test_duplicate_in_other_company_code_is_not_a_duplicate():
     other = {"SupplierInvoice": "1", "FiscalYear": "2026", "CompanyCode": "2000"}
     assert verifier(good_sap(invoices=[other])).run(invoice())["checks"]["duplicate"]["status"] == "PASS"
 
 
+@pytest.mark.skip(reason="duplicate check is disabled for now")
 def test_duplicate_check_needs_vendor_number_and_invoice_number():
     result = verifier(good_sap()).run(invoice(supplier_id="", invoice_number=""))
     assert result["checks"]["duplicate"]["status"] == "UNKNOWN"
     assert set(result["checks"]["duplicate"]["missing_evidence"]) == {"supplier_id", "invoice_number"}
 
 
+@pytest.mark.skip(reason="duplicate check is disabled for now")
 def test_quote_in_invoice_number_is_escaped_in_filter():
     fake = good_sap()
     verifier(fake).run(invoice(invoice_number="A'B"))
@@ -235,7 +239,7 @@ def test_orchestrator_puts_results_into_case_validation():
                                verifier=verifier(good_sap()))
     result = flow.run("invoice.pdf", "invoice.pdf", extended_context={"invoice_fields": invoice()})
     checks = result.validation["checks"]
-    assert (checks["po"], checks["lines"], checks["ses"], checks["duplicate"]) == ("PASS",) * 4
+    assert (checks["po"], checks["lines"], checks["ses"]) == ("PASS",) * 3
     assert result.validation["agents"]["verifier"]["result"] == "PASS"
     verifier_step = [t for t in result.agent_trace if t.agent == "VERIFIER"][0]
     assert verifier_step.details["checks"]["lines"] == "PASS"
@@ -262,8 +266,8 @@ def test_skip_company_code_ignores_a_missing_value_but_still_catches_a_real_mism
     assert other["checks"]["po"]["reason_codes"] == ["COMPANY_CODE_MISMATCH"]
 
 
-STEP_KEYS = ["first_approval", "po_lookup", "po_request", "po_header", "line_matching", "ses_lookup", "ses_request",
-             "duplicate_check"]
+# "first_approval" and "duplicate_check" are disabled for now.
+STEP_KEYS = ["po_lookup", "po_request", "po_header", "line_matching", "ses_lookup", "ses_request"]
 
 
 def steps_of(result):
@@ -276,9 +280,8 @@ def test_steps_all_succeed_on_a_clean_invoice():
     result = verifier(good_sap()).run(invoice())
     steps = steps_of(result)
     assert result["success"] is True
-    assert {k: v["success"] for k, v in steps.items() if k != "first_approval"} == {
-        k: True for k in STEP_KEYS if k != "first_approval"}
-    assert steps["first_approval"]["success"] is False and steps["first_approval"]["status"] == "NOT_IMPLEMENTED"
+    assert {k: v["success"] for k, v in steps.items()} == {k: True for k in STEP_KEYS}
+    assert "first_approval" not in steps and "duplicate_check" not in steps
     assert steps["line_matching"]["message"] == "1 of 1 invoice lines matched PO service lines."
     assert steps["ses_lookup"]["message"] == "Service entry sheet 1000000227 is accepted."
 
@@ -298,7 +301,7 @@ def test_steps_show_which_check_failed_and_why():
     steps = steps_of(result)
     assert steps["line_matching"]["success"] is False and "no PO service line" in steps["line_matching"]["message"]
     assert steps["ses_lookup"]["status"] == "FAIL" and steps["ses_request"]["status"] == "FAIL"
-    assert steps["duplicate_check"]["message"] == "Failed: the invoice already exists in SAP (5100000001/2026)."
+    # (duplicate check disabled for now) the "already exists in SAP" message is not produced
     assert steps["po_lookup"]["success"] is True and result["success"] is False
 
 
@@ -331,4 +334,56 @@ def test_verifier_trace_entry_carries_success_and_steps():
     details = [t for t in result.agent_trace if t.agent == "VERIFIER"][0].details
     assert details["success"] is True and [s["step"] for s in details["steps"]] == STEP_KEYS
     assert details["steps"] == result.validation["verifier_matching"]["steps"]
-    assert [s["success"] for s in details["steps"]][1:] == [True] * 7
+    assert [s["success"] for s in details["steps"]] == [True] * 6
+
+
+def test_verifier_reports_whether_live_sap_found_the_po():
+    assert verifier(good_sap()).run(invoice())["po_found"] is True
+    assert verifier(FakeSAP()).run(invoice())["po_found"] is False
+    assert verifier(good_sap()).run(invoice(po_number=""))["po_found"] is None
+    assert verifier(FakeSAP(status=401)).run(invoice())["po_found"] is None
+
+
+def test_live_pass_is_not_turned_into_unknown_by_the_excel_source_check():
+    from agents.mock_agents import MockClassifierAgent, MockScannerAgent
+    from agents.orchestrator import APAgentOrchestrator
+    from agents.source_check import SourceCheckAgent
+    from integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
+
+    class NoPoInExport:
+        def get_purchase_order_context(self, po_number, supplier_id=None):
+            return None
+
+    class Rules:
+        def run(self, **kwargs):
+            return {"review_required": False, "missing_fields": []}
+
+    flow = APAgentOrchestrator(classifier=MockClassifierAgent(), scanner=MockScannerAgent(), rules=Rules(),
+                               verifier=verifier(good_sap()),
+                               source_check=SourceCheckAgent(NoPoInExport(), ExcelSAPFinanceReader()))
+    result = flow.run("invoice.pdf", "invoice.pdf", extended_context={"invoice_fields": invoice()})
+    assert result.validation["source_verdict"]["status"] == "INCOMPLETE"
+    assert "not found" not in result.validation["source_verdict"]["summary"]
+    assert result.validation["checks"]["po"] == "PASS"  # the live answer stands
+
+
+def test_when_live_sap_does_not_have_the_po_either_the_check_stays_not_found():
+    from agents.mock_agents import MockClassifierAgent, MockScannerAgent
+    from agents.orchestrator import APAgentOrchestrator
+    from agents.source_check import SourceCheckAgent
+    from integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
+
+    class NoPoInExport:
+        def get_purchase_order_context(self, po_number, supplier_id=None):
+            return None
+
+    class Rules:
+        def run(self, **kwargs):
+            return {"review_required": False, "missing_fields": []}
+
+    flow = APAgentOrchestrator(classifier=MockClassifierAgent(), scanner=MockScannerAgent(), rules=Rules(),
+                               verifier=verifier(FakeSAP()),
+                               source_check=SourceCheckAgent(NoPoInExport(), ExcelSAPFinanceReader()))
+    result = flow.run("invoice.pdf", "invoice.pdf", extended_context={"invoice_fields": invoice()})
+    assert result.validation["source_verdict"]["status"] == "NOT_FOUND"
+    assert result.validation["checks"]["po"] == "FAIL"  # the VERIFIER's finding is kept

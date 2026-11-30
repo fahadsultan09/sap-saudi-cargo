@@ -139,12 +139,30 @@ class SourceCheckAgent:
         self.finance_reader = finance_reader
 
     def run(
-        self, invoice: dict[str, Any], on_check: Callable[[dict[str, Any]], None] | None = None
+        self,
+        invoice: dict[str, Any],
+        on_check: Callable[[dict[str, Any]], None] | None = None,
+        live_po_found: bool | None = None,
     ) -> dict[str, Any]:
-        """on_check receives each comparison as soon as it is done (live progress in the UI)."""
+        """on_check receives each comparison as soon as it is done (live progress in the UI).
+
+        live_po_found is the VERIFIER's answer from live SAP (True = the PO exists there). This agent reads
+        the local Excel export, so when the export lacks a PO that live SAP has, it reports the PO as
+        existing and the other checks as incomplete instead of claiming the PO is not in SAP."""
         report = on_check or (lambda row: None)
         po_number = _text(invoice.get("po_number"))
         po = self.po_reader.get_purchase_order_context(po_number) if po_number else None
+        if po is None and po_number and live_po_found:
+            summary = (
+                f"PO {po_number} exists in SAP. The supplier, amount, receipt and account checks "
+                "could not be completed because that SAP data is not available yet."
+            )
+            row = _row(
+                "purchase_order", "Purchase order", po_number, po_number, "SAP OData", "MATCH",
+                f"PO {po_number} exists in SAP.",
+            )
+            report(row)
+            return self._verdict("INCOMPLETE", [row], po_number, {"source": "SAP_ODATA"}, summary, [], None)
         if po is None:
             if po_number:
                 summary = say("SRC_PO_NOT_FOUND", "PO {po_number} was not found in the SAP purchase order data.",
