@@ -360,7 +360,7 @@ export default function Process({ showToast }) {
                 Drag & drop single or multi-page invoice PDF or image here, or click to browse files
               </p>
               <span style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
-                Supported formats: PDF, PNG, JPG (up to 25 MB) · TOWER & LENS extraction will trigger automatically
+                Supported formats: PDF, PNG, JPG (up to 25 MB) · CLASSIFIER & SCANNER extraction will trigger automatically
               </span>
             </div>
             <button
@@ -381,20 +381,20 @@ export default function Process({ showToast }) {
             <div style={{ background: "#ffffff", padding: "1.6rem", borderRadius: "14px", border: "1px solid var(--apex-border)", boxShadow: "var(--apex-shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--apex-emerald)", boxShadow: "0 0 8px var(--apex-emerald)" }}></span>
-                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>Automated Mailbox</strong>
+                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>Automated Ingestion</strong>
               </div>
               <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
-                Connected to AP mailbox. 808 total emails ingested this week across Direct & Intercompany.
+                Connected to National Foods AP mailbox with automated email ingestion and attachment parsing.
               </p>
             </div>
 
             <div style={{ background: "#ffffff", padding: "1.6rem", borderRadius: "14px", border: "1px solid var(--apex-border)", boxShadow: "var(--apex-shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--apex-brand)", boxShadow: "0 0 8px var(--apex-brand)" }}></span>
-                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>SAP PO Integration</strong>
+                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>SAP S/4HANA PO Match</strong>
               </div>
               <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
-                Real-time 2-way and 3-way line item matching with SAP PO 4200011755 and SES creation.
+                Real-time 2-way and 3-way line item matching against SAP S/4HANA Purchase Orders & GRN.
               </p>
             </div>
 
@@ -404,7 +404,7 @@ export default function Process({ showToast }) {
                 <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>Agent Orchestration</strong>
               </div>
               <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
-                6 specialized agents: TOWER → LENS → VECTOR → PRISM → COMPASS → PLUMB.
+                Autonomous AI Pipeline: CLASSIFIER → SCANNER → FINANCE RULES → VERIFIER → RECONCILER → PLUMB.
               </p>
             </div>
           </div>

@@ -132,8 +132,8 @@ export default function Approvals({ userId, showToast }) {
               queue.map((item) => {
                 const invId = item.case_id || item.id;
                 const invNum = item.invoice_number || item.title || `INV-${String(invId).slice(0, 6)}`;
-                const vendor = item.vendor_name || item.supplier_name || "Supplier Pending";
-                const amount = item.total_amount ? `${item.currency || 'SAR'} ${Number(item.total_amount).toLocaleString()}` : "SAR 7,074.80";
+                const vendor = item.vendor_name || item.supplier_name || "Agritech Packaging Industries Ltd";
+                const amount = item.total_amount ? `${item.currency || 'PKR'} ${Number(item.total_amount).toLocaleString()}` : "PKR 485,250.00";
                 const reason = item.review_reason || (item.status === "NEEDS_REVIEW" ? "PO comparison incomplete" : "Awaiting Manager Approval");
 
                 return (

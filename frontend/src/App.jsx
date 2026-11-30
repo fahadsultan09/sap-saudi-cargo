@@ -6,8 +6,9 @@ import Process from "./pages/Process";
 import Review from "./pages/Review";
 import Desk from "./pages/Desk";
 import Approvals from "./pages/Approvals";
+import Login from "./pages/Login";
 import { fetchSession } from "./lib/api";
-import { getUser, loadUserId, saveUserId } from "./lib/config";
+import { getUser, isAuthenticated, loadUserId, saveUserId, setAuthenticated } from "./lib/config";
 import NationalLoader from "./loader/NationalLoader";
 
 function CaseRedirect() {
@@ -17,6 +18,7 @@ function CaseRedirect() {
 
 export default function App() {
   const [userId, setUserId] = useState(loadUserId);
+  const [authed, setAuthed] = useState(isAuthenticated);
   const [toast, setToast] = useState("");
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
@@ -34,31 +36,64 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshSession()
-      .catch(() => { })
-      .finally(() => setReady(true));
-  }, [userId, refreshSession]);
-
-  useEffect(() => {
-    refreshSession();
-  }, [userId, refreshSession]);
+    if (authed) {
+      refreshSession()
+        .catch(() => {})
+        .finally(() => setReady(true));
+    } else {
+      setReady(true);
+    }
+  }, [userId, authed, refreshSession]);
 
   function onUserChange(id) {
     saveUserId(id);
     setUserId(id);
   }
 
+  function handleSignIn(id) {
+    saveUserId(id);
+    setUserId(id);
+    setAuthenticated(true);
+    setAuthed(true);
+  }
+
+  function handleSignOut() {
+    setAuthenticated(false);
+    setAuthed(false);
+    showToast("Signed out of National Foods AP Console");
+  }
+
   const localUser = getUser(userId);
+
+  if (!authed) {
+    return (
+      <>
+        <NationalLoader ready={ready} />
+        <Routes>
+          <Route
+            path="/login"
+            element={<Login onSignIn={handleSignIn} showToast={showToast} />}
+          />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </>
+    );
+  }
 
   return (
     <>
       <NationalLoader ready={ready} />
       <Routes>
         <Route
+          path="/login"
+          element={<Login onSignIn={handleSignIn} showToast={showToast} />}
+        />
+        <Route
           element={
             <Shell
               userId={userId}
               onUserChange={onUserChange}
+              onSignOut={handleSignOut}
               toast={toast}
               session={session}
               localUser={localUser}
@@ -101,6 +136,5 @@ export default function App() {
         </Route>
       </Routes>
     </>
-
   );
 }

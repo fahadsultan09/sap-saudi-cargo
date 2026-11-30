@@ -21,11 +21,11 @@ function fieldLabel(key) {
  */
 export function extractionConfidence(caseRow) {
   const validation = caseRow?.validation || {};
-  const tower = (validation.agent_trace || []).find((s) => s?.agent === "TOWER");
+  const classifier = (validation.agent_trace || []).find((s) => s?.agent === "CLASSIFIER" || s?.agent === "TOWER");
   const classificationRaw =
     validation.ai_core?.confidence ??
     validation.review_decision?.confidence ??
-    tower?.details?.confidence ??
+    classifier?.details?.confidence ??
     null;
 
   const fieldMap =

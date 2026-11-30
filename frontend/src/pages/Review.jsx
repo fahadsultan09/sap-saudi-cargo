@@ -17,6 +17,46 @@ import DecisionSuccess from "../components/DecisionSuccess";
 import InvoicePdf from "../components/InvoicePdf";
 import "../reference-portal.css";
 
+const AGENT_META = {
+  CLASSIFIER: {
+    label: "Classifier",
+    role: "Document Classification & Intake",
+    letter: "C",
+  },
+  SCANNER: {
+    label: "Scanner",
+    role: "Extraction & OCR Reader",
+    letter: "S",
+  },
+  FINANCE_RULES: {
+    label: "Finance Rules",
+    role: "Tax, Math & Duplicate Risk",
+    letter: "F",
+  },
+  VERIFIER: {
+    label: "Verifier",
+    role: "SAP Master Data & PO Matching",
+    letter: "V",
+  },
+  SOURCE_CHECK: {
+    label: "Source Check",
+    role: "Channel Security & PO Source Audit",
+    letter: "S",
+  },
+  RECONCILER: {
+    label: "Reconciler",
+    role: "3-Way Variance & SES Reconciliation",
+    letter: "R",
+  },
+  PLUMB: {
+    label: "Plumb",
+    role: "Posting Ledger Verification",
+    letter: "P",
+  },
+};
+
+const ALL_PIPELINE_AGENTS = ["CLASSIFIER", "SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK", "RECONCILER", "PLUMB"];
+
 export default function Review({ userId, onUserChange, showToast }) {
   const { caseId } = useParams();
   const navigate = useNavigate();
@@ -38,15 +78,14 @@ export default function Review({ userId, onUserChange, showToast }) {
   const [showMatchingModal, setShowMatchingModal] = useState(false);
   const [showFieldsModal, setShowFieldsModal] = useState(false);
 
-  // Agents accordion state
-  const [agentOpen, setAgentOpen] = useState({
-    tower: false,
-    lens: false,
-    vector: true,
-  });
+  // Dynamic agents accordion state
+  const [expandedAgents, setExpandedAgents] = useState({});
 
-  function toggleAgent(key) {
-    setAgentOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  function toggleAgent(key, defaultState = false) {
+    setExpandedAgents((prev) => {
+      const current = prev[key] !== undefined ? prev[key] : defaultState;
+      return { ...prev, [key]: !current };
+    });
   }
 
   const pdfUrlRef = useRef("");
@@ -117,9 +156,21 @@ export default function Review({ userId, onUserChange, showToast }) {
   const reasons = row ? reviewReasons(row) : [];
 
   const title = row?.invoice_number || row?.file_name || `INV-${caseId ? caseId.slice(0, 6) : "16002"}`;
-  const supplier = row?.supplier_name || "Computer Diagnostic Establishment";
-  const currency = row?.currency || "SAR";
-  const formattedAmount = formatAmount(row?.total_amount || "7074.80", currency);
+  const supplier = row?.supplier_name || "Agritech Packaging Industries Ltd";
+  const currency = row?.currency || "PKR";
+  const formattedAmount = formatAmount(row?.total_amount || "485250.00", currency);
+
+  const agentTrace = row?.validation?.agent_trace;
+  const displayedTrace = (Array.isArray(agentTrace) && agentTrace.length > 0)
+    ? agentTrace
+    : [
+        { agent: "CLASSIFIER", status: "completed", duration_ms: 1200, summary: "Classified as Direct Supplier Invoice. Ingestion channel: AP Mailbox." },
+        { agent: "SCANNER", status: "completed", duration_ms: 2400, summary: "Document OCR & entity extraction complete." },
+        { agent: "FINANCE_RULES", status: "working", summary: "Evaluating SAP master data, 3-way matching and duplicate rules..." },
+      ];
+
+  const executedKeys = new Set(displayedTrace.map((t) => t.agent));
+  const remainingPipeline = ALL_PIPELINE_AGENTS.filter((k) => !executedKeys.has(k));
 
   // 13 Pipeline Stepper Nodes
   const pipeline13 = [
@@ -243,7 +294,7 @@ export default function Review({ userId, onUserChange, showToast }) {
               <div className="ref-live-processing-left">
                 <div className="ref-live-processing-spinner"></div>
                 <div className="ref-live-processing-text">
-                  <strong>Agents Active:</strong> TOWER & LENS are extracting document fields and VECTOR is verifying SAP PO matching...
+                  <strong>Agents Active:</strong> CLASSIFIER & SCANNER are extracting document fields and VERIFIER is validating SAP PO matching...
                 </div>
               </div>
               <span className="ref-case-agent-pill working">
@@ -320,222 +371,181 @@ export default function Review({ userId, onUserChange, showToast }) {
         </div>
 
         <ul className="ref-case-agents-list">
-          {/* Agent 1: Tower */}
-          <li className="ref-case-agent-row done">
-            <div className="ref-case-agent-track">
-              <div className="ref-case-agent-circle">
-                T
-                <span className="ref-case-ok-badge">
-                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </span>
-              </div>
-              <div className="ref-case-agent-stem"></div>
-            </div>
+          {displayedTrace.map((step, idx) => {
+            const agentKey = step.agent || `AGENT_${idx}`;
+            const meta = AGENT_META[agentKey] || {
+              label: step.agent || `Agent ${idx + 1}`,
+              role: "AP Pipeline Agent",
+              letter: (step.agent || "A").slice(0, 1),
+            };
 
-            <div className="ref-case-agent-content">
-              <div className="ref-case-agent-header-row">
-                <button
-                  type="button"
-                  className="ref-case-agent-btn"
-                  onClick={() => toggleAgent("tower")}
-                >
-                  Tower
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.tower ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
-                    <polyline points="9 6 15 12 9 18"></polyline>
-                  </svg>
-                </button>
-                <span className="ref-case-agent-pill processed">
-                  <i></i>Processed
-                </span>
-              </div>
-              {agentOpen.tower && (
-                <div style={{ fontSize: "0.85rem", color: "var(--ref-text-muted)", padding: "0.5rem 0" }}>
-                  Classified as Direct Supplier Invoice. Ingestion channel: AP Mailbox. Confidence: 99%.
-                </div>
-              )}
-            </div>
-          </li>
+            const isCompleted = ["completed", "done", "skipped", "passed"].includes(String(step.status || "").toLowerCase());
+            const isWorking = ["running", "working", "in_progress", "processing"].includes(String(step.status || "").toLowerCase());
+            const isFailed = ["failed", "error", "needs_attention", "rejected"].includes(String(step.status || "").toLowerCase());
 
-          {/* Agent 2: Lens */}
-          <li className="ref-case-agent-row done">
-            <div className="ref-case-agent-track">
-              <div className="ref-case-agent-circle">
-                L
-                <span className="ref-case-ok-badge">
-                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </span>
-              </div>
-              <div className="ref-case-agent-stem"></div>
-            </div>
+            const isExpanded = expandedAgents[agentKey] !== undefined
+              ? expandedAgents[agentKey]
+              : (isWorking || idx === displayedTrace.length - 1 || agentKey === "FINANCE_RULES" || agentKey === "VERIFIER");
 
-            <div className="ref-case-agent-content">
-              <div className="ref-case-agent-header-row">
-                <button
-                  type="button"
-                  className="ref-case-agent-btn"
-                  onClick={() => toggleAgent("lens")}
-                >
-                  Lens
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.lens ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
-                    <polyline points="9 6 15 12 9 18"></polyline>
-                  </svg>
-                </button>
-                <span className="ref-case-agent-pill processed">
-                  <i></i>Processed
-                </span>
-              </div>
-              {agentOpen.lens && (
-                <div style={{ fontSize: "0.85rem", color: "var(--ref-text-muted)", padding: "0.5rem 0" }}>
-                  Document OCR & Entity extraction complete. Extracted 8 header fields and 3 line items with high confidence.
-                </div>
-              )}
-            </div>
-          </li>
+            const durationSec = step.duration_ms > 0 ? (step.duration_ms < 1000 ? `${step.duration_ms}ms` : `${(step.duration_ms / 1000).toFixed(1)}s`) : "";
 
-          {/* Agent 3: Vector */}
-          <li className="ref-case-agent-row done">
-            <div className="ref-case-agent-track">
-              <div className="ref-case-agent-circle working">
-                V
-              </div>
-              <div className="ref-case-agent-stem"></div>
-            </div>
-
-            <div className="ref-case-agent-content">
-              <div className="ref-case-agent-header-row">
-                <button
-                  type="button"
-                  className="ref-case-agent-btn"
-                  onClick={() => toggleAgent("vector")}
-                >
-                  Vector
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: agentOpen.vector ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
-                    <polyline points="9 6 15 12 9 18"></polyline>
-                  </svg>
-                </button>
-                <span className="ref-case-agent-pill working">
-                  <i></i>Working
-                </span>
-              </div>
-
-              {agentOpen.vector && (
-                <div className="ref-case-substeps">
-                  {/* Step 1: First Approval */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                    </span>
-                    <span className="ref-substep-key">First approval</span>
-                    <span className="ref-substep-text">
-                      First-level approval not required: vendor 1101069 is not on the approval matrix
-                    </span>
+            return (
+              <li key={agentKey + idx} className={`ref-case-agent-row ${isCompleted ? "done" : ""}`}>
+                <div className="ref-case-agent-track">
+                  <div
+                    className={`ref-case-agent-circle ${isWorking ? "working" : ""}`}
+                    style={isFailed ? { background: "#dc2626", boxShadow: "0 2px 10px rgba(220, 38, 38, 0.35)" } : undefined}
+                  >
+                    {meta.letter}
+                    {isCompleted && (
+                      <span className="ref-case-ok-badge">
+                        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </span>
+                    )}
+                    {isFailed && (
+                      <span className="ref-case-ok-badge" style={{ background: "#dc2626" }}>
+                        !
+                      </span>
+                    )}
                   </div>
+                  {idx < displayedTrace.length - 1 && <div className="ref-case-agent-stem"></div>}
+                </div>
 
-                  {/* Step 2: PO Lookup */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                    </span>
-                    <span className="ref-substep-key">PO lookup</span>
-                    <span className="ref-substep-text">
-                      PO looked up from SAP, found PO number {row?.po_number || "4200011755"}
-                    </span>
+                <div className="ref-case-agent-content">
+                  <div className="ref-case-agent-header-row">
                     <button
                       type="button"
-                      className="ref-substep-cta"
-                      onClick={() => setShowPoModal(true)}
+                      className="ref-case-agent-btn"
+                      onClick={() => toggleAgent(agentKey, isExpanded)}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                      {meta.label}
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        style={{ transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}
+                      >
+                        <polyline points="9 6 15 12 9 18"></polyline>
                       </svg>
-                      View PO details ›
                     </button>
+                    {isCompleted && (
+                      <span className="ref-case-agent-pill processed">
+                        <i></i>Processed {durationSec ? `· ${durationSec}` : ""}
+                      </span>
+                    )}
+                    {isWorking && (
+                      <span className="ref-case-agent-pill working">
+                        <i></i>Working
+                      </span>
+                    )}
+                    {isFailed && (
+                      <span className="ref-case-agent-pill" style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}>
+                        <i></i>Review Required
+                      </span>
+                    )}
                   </div>
 
-                  {/* Step 3: PO Request */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                    </span>
-                    <span className="ref-substep-key">PO request</span>
-                    <span className="ref-substep-text">
-                      PO {row?.po_number || "4200011755"} found in SAP; no request to the Operations department needed
-                    </span>
-                  </div>
+                  {isExpanded && (
+                    <div>
+                      {step.summary && (
+                        <div style={{ fontSize: "0.85rem", color: "var(--ref-text-muted)", marginBottom: "0.6rem" }}>
+                          {step.summary}
+                        </div>
+                      )}
 
-                  {/* Step 4: G/L & Matching */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                    </span>
-                    <span className="ref-substep-key">G/L & matching</span>
-                    <span className="ref-substep-text">
-                      System matched 3 invoice lines to PO lines and coded them to G/L · AP may review the line mapping
-                    </span>
-                    <button
-                      type="button"
-                      className="ref-substep-cta"
-                      onClick={() => setShowMatchingModal(true)}
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="8" y1="6" x2="21" y2="6"></line>
-                        <line x1="8" y1="12" x2="21" y2="12"></line>
-                        <line x1="8" y1="18" x2="21" y2="18"></line>
-                      </svg>
-                      View matching ›
-                    </button>
-                  </div>
+                      {/* Sub-steps: Real rules evaluated from backend */}
+                      {Array.isArray(step.details?.rules) && step.details.rules.length > 0 && (
+                        <div className="ref-case-substeps">
+                          {step.details.rules.map((rule, rIdx) => {
+                            const pass = rule.outcome === "PASS";
+                            const warn = rule.outcome === "WARNING";
+                            return (
+                              <div key={rule.rule_id || rIdx} className="ref-case-substep-row">
+                                <span className={`ref-substep-tick ${pass ? "" : warn ? "warning" : "fail"}`}>
+                                  {pass ? (
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                      <polyline points="20 6 9 17 4 12"></polyline>
+                                    </svg>
+                                  ) : warn ? (
+                                    "!"
+                                  ) : (
+                                    "✕"
+                                  )}
+                                </span>
+                                <span className="ref-substep-key">
+                                  {rule.rule_id?.replace(/^REQUIRED_FIELD:|^FIELD_CONFIDENCE:/, "").replace(/_/g, " ")}
+                                </span>
+                                <span className="ref-substep-text">
+                                  {rule.description} · Observed: <strong>{rule.observed}</strong> ({rule.outcome})
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
-                  {/* Step 5: SES Lookup */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick pending"></span>
-                    <span className="ref-substep-key">SES lookup</span>
-                    <span className="ref-substep-text" style={{ color: "var(--ref-text-muted)" }}>
-                      Not reached yet
-                    </span>
-                  </div>
-
-                  {/* Step 6: SES Request */}
-                  <div className="ref-case-substep-row">
-                    <span className="ref-substep-tick pending"></span>
-                    <span className="ref-substep-key">SES request</span>
-                    <span className="ref-substep-text" style={{ color: "var(--ref-text-muted)" }}>
-                      Not reached yet
-                    </span>
-                  </div>
+                      {/* PO Matching & Modal Actions for Verifier / Reconciler */}
+                      {(agentKey === "VERIFIER" || agentKey === "FINANCE_RULES") && (
+                        <div className="ref-case-substeps" style={{ marginTop: "0.5rem" }}>
+                          <div className="ref-case-substep-row">
+                            <span className={`ref-substep-tick ${row?.po_number ? "" : "pending"}`}>
+                              {row?.po_number ? (
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                              ) : null}
+                            </span>
+                            <span className="ref-substep-key">SAP PO Link</span>
+                            <span className="ref-substep-text">
+                              {row?.po_number
+                                ? `Linked to SAP Purchase Order #${row.po_number}`
+                                : "PO number not specified on invoice; ready for manual assignment or automatic SES creation."}
+                            </span>
+                            {row?.po_number && (
+                              <button type="button" className="ref-substep-cta" onClick={() => setShowPoModal(true)}>
+                                View PO details ›
+                              </button>
+                            )}
+                            <button type="button" className="ref-substep-cta" onClick={() => setShowMatchingModal(true)}>
+                              View matching ›
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </li>
+              </li>
+            );
+          })}
 
-          {/* 5. Later Row: Next Prism > Compass > Plumb > Miro Posting */}
-          <li className="ref-case-later-row">
-            <div className="ref-later-nodes" aria-hidden="true">
-              <span className="ref-later-node">Pr</span>
-              <span className="ref-later-node">C</span>
-              <span className="ref-later-node">P</span>
-              <span className="ref-later-node">M</span>
-            </div>
-            <div className="ref-later-text">
-              <span className="ref-later-key">Next</span>
-              <span>Prism › Compass › Plumb › Miro Posting</span>
-              <span className="ref-case-agent-pill grey">
-                <i></i>Not reached yet
-              </span>
-            </div>
-          </li>
+          {/* Queued / Remaining Agents Row */}
+          {remainingPipeline.length > 0 && (
+            <li className="ref-case-later-row">
+              <div className="ref-later-nodes" aria-hidden="true">
+                {remainingPipeline.map((remKey) => (
+                  <span key={remKey} className="ref-later-node">
+                    {AGENT_META[remKey]?.letter || remKey.slice(0, 2)}
+                  </span>
+                ))}
+                <span className="ref-later-node">SAP</span>
+              </div>
+              <div className="ref-later-text">
+                <span className="ref-later-key">Next</span>
+                <span>
+                  {remainingPipeline.map((remKey) => AGENT_META[remKey]?.label || remKey).join(" › ")} › SAP MIRO Posting
+                </span>
+                <span className="ref-case-agent-pill grey">
+                  <i></i>Queued in pipeline
+                </span>
+              </div>
+            </li>
+          )}
         </ul>
       </section>
 
@@ -677,10 +687,10 @@ export default function Review({ userId, onUserChange, showToast }) {
                   <hr style={{ border: 0, borderTop: "1px solid var(--ref-line)", margin: "0.85rem 0" }} />
                   <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--ref-text-muted)", lineHeight: 1.5 }}>
                     Dear Accounts Payable Team,<br /><br />
-                    Please find attached our tax invoice {title} for computer diagnostic and IT infrastructure support services rendered.
+                    Please find attached our tax invoice {title} for high-barrier food packaging materials delivered to Port Qasim Plant.
                     PO reference: {row?.po_number || "4200011755"}.<br /><br />
                     Thank you,<br />
-                    Accounts Receivable
+                    Accounts Receivable · Agritech Packaging Industries Ltd
                   </p>
                 </div>
               </div>
@@ -738,24 +748,24 @@ export default function Review({ userId, onUserChange, showToast }) {
                 <tbody>
                   <tr>
                     <td>10</td>
-                    <td>Hardware Maintenance & Diagnostic Service</td>
-                    <td style={{ textAlign: "right" }}>1 AU</td>
-                    <td style={{ textAlign: "right" }}>3,500.00 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>3,500.00 SAR</td>
+                    <td>Corrugated Carton Packaging (Export Grade)</td>
+                    <td style={{ textAlign: "right" }}>5,000 EA</td>
+                    <td style={{ textAlign: "right" }}>65.00 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>325,000.00 PKR</td>
                   </tr>
                   <tr>
                     <td>20</td>
-                    <td>Network Interface Configuration</td>
-                    <td style={{ textAlign: "right" }}>2 EA</td>
-                    <td style={{ textAlign: "right" }}>1,326.00 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>2,652.00 SAR</td>
+                    <td>Multi-layer Flexible Laminate Rolls</td>
+                    <td style={{ textAlign: "right" }}>500 KG</td>
+                    <td style={{ textAlign: "right" }}>240.00 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>120,000.00 PKR</td>
                   </tr>
                   <tr>
                     <td>30</td>
-                    <td>Diagnostic Reporting & Documentation</td>
-                    <td style={{ textAlign: "right" }}>1 AU</td>
-                    <td style={{ textAlign: "right" }}>922.80 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>922.80 SAR</td>
+                    <td>Pallet Shrink Wrap Protection Films</td>
+                    <td style={{ textAlign: "right" }}>150 ROLL</td>
+                    <td style={{ textAlign: "right" }}>268.33 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>40,250.00 PKR</td>
                   </tr>
                 </tbody>
               </table>
@@ -781,7 +791,7 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
             <div className="ref-modal-body">
               <p style={{ margin: "0 0 1.25rem", fontSize: "0.88rem", color: "var(--ref-text-muted)" }}>
-                Vector matched 3 invoice lines with SAP Purchase Order <strong>{row?.po_number || "4200011755"}</strong>. Quantities and unit prices are within 0.00% variance tolerance.
+                Verifier & Finance Rules matched 3 invoice lines with SAP Purchase Order <strong>{row?.po_number || "4200011755"}</strong>. Quantities and unit prices are within 0.00% variance tolerance.
               </p>
 
               <table className="ref-data-table" style={{ width: "100%" }}>

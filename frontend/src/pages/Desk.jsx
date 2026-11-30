@@ -74,7 +74,7 @@ export default function Desk({ userId, showToast }) {
       <section className="ref-worklist-hero">
         <div className="ref-worklist-top">
           <div className="ref-worklist-title-row">
-            <h1 className="ref-worklist-title">Direct Invoices</h1>
+            <h1 className="ref-worklist-title">Invoices Queue</h1>
             <span className="ref-worklist-badge">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -116,14 +116,14 @@ export default function Desk({ userId, showToast }) {
           <div className="ref-filter-card">
             <div className="ref-filter-card-header">
               <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <span>📍 By Region</span>
+                <span>🏭 By Plant / Unit</span>
               </div>
               <span>⌄</span>
             </div>
             <div className="ref-filter-card-val">
-              2 <span>regions</span>
+              3 <span>plants</span>
             </div>
-            <p className="ref-filter-card-sub">Top: Unassigned · {cases.length} invoices</p>
+            <p className="ref-filter-card-sub">Karachi, Nooriabad & Muridke</p>
           </div>
 
           <div className="ref-filter-card">
@@ -136,20 +136,20 @@ export default function Desk({ userId, showToast }) {
             <div className="ref-filter-card-val">
               14 <span>departments</span>
             </div>
-            <p className="ref-filter-card-sub">Top: Not mapped · {cases.length} invoices</p>
+            <p className="ref-filter-card-sub">Procurement, Packaging & Ops</p>
           </div>
 
           <div className="ref-filter-card">
             <div className="ref-filter-card-header">
               <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <span>🏢 By Vendor</span>
+                <span>🏢 By Supplier</span>
               </div>
               <span>⌄</span>
             </div>
             <div className="ref-filter-card-val">
-              {Math.min(cases.length, 59)} <span>vendors</span>
+              {Math.min(cases.length, 59)} <span>suppliers</span>
             </div>
-            <p className="ref-filter-card-sub">Top: Cargo Terminals Ltd · {cases.length} invoices</p>
+            <p className="ref-filter-card-sub">Top: Agritech Packaging · {cases.length} invoices</p>
           </div>
 
           <div
@@ -272,11 +272,11 @@ export default function Desk({ userId, showToast }) {
               filteredCases.map((item) => {
                 const invId = item.case_id || item.id;
                 const invNum = item.invoice_number || item.title || `INV-${String(invId).slice(0, 6)}`;
-                const vendor = item.vendor_name || item.supplier_name || "Hong Kong Air Cargo Terminals Limited";
-                const amount = item.total_amount ? `${item.currency || 'SAR'} ${Number(item.total_amount).toLocaleString()}` : "SAR 7,074.80";
+                const vendor = item.vendor_name || item.supplier_name || "Agritech Packaging Industries Ltd";
+                const amount = item.total_amount ? `${item.currency || 'PKR'} ${Number(item.total_amount).toLocaleString()}` : "PKR 485,250.00";
                 const po = item.po_number || "4200011755";
                 const source = item.file_name ? "Upload" : "Email";
-                const station = item.company_code === "1000" ? "JED · Western" : "RUH · Central";
+                const station = item.company_code === "1000" ? "KHI · Port Qasim Plant" : "NBD · Nooriabad Unit";
                 const dept = item.department || "Operations";
                 const court = item.status === "APPROVED" ? "Finance" : "AP";
 
