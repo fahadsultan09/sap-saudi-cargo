@@ -1818,6 +1818,20 @@ body {
   color: transparent;
 }
 
+.ref-substep-tick.fail {
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.ref-substep-tick.warning {
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
 .ref-substep-key {
   font-weight: 700;
   text-transform: uppercase;
