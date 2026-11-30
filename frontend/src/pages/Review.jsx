@@ -644,9 +644,9 @@ export default function Review({ userId, onUserChange, showToast }) {
                                 <td style={{ fontWeight: 600 }}>{rule.rule_id?.replace(/^REQUIRED_FIELD:|^FIELD_CONFIDENCE:|^CONDITIONAL_FIELD:/, "").replace(/_/g, " ")}</td>
                                 <td style={{ color: "#475569" }}>{rule.description}</td>
                                 <td>
-                                  <code style={{ background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
+                                  <span className={`nfl-observed-pill ${warn ? "warning" : ""}`}>
                                     {String(rule.observed ?? "—")}
-                                  </code>
+                                  </span>
                                 </td>
                                 <td style={{ textAlign: "right" }}>
                                   <span className={`nfl-rule-badge ${pass ? "pass" : warn ? "warning" : "fail"}`}>
@@ -686,7 +686,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                                 const isP = valStr === "PASS";
                                 const isW = valStr === "UNKNOWN" || valStr === "WARNING";
                                 return (
-                                  <div key={chkKey} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "0.6rem 0.85rem" }}>
+                                  <div key={chkKey} style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "8px", padding: "0.6rem 0.85rem", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.03)" }}>
                                     <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
                                       {humanize(chkKey)}
                                     </div>
@@ -1025,7 +1025,7 @@ export default function Review({ userId, onUserChange, showToast }) {
               </button>
             </div>
             <div className="ref-modal-body">
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem", background: "#f8fafc", padding: "1rem", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem", background: "#f8fafc", padding: "1rem", borderRadius: "8px", border: "1px solid #cbd5e1", boxShadow: "0 1px 3px rgba(15, 23, 42, 0.03)" }}>
                 <div>
                   <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>PO Number</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.po_number || "4200000001"}</div>
@@ -1119,7 +1119,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                         <td>{line.invoice_line || idx + 1}</td>
                         <td style={{ fontWeight: 600 }}>{line.description}</td>
                         <td>
-                          <code>Item {line.po_item || "00010"}</code>
+                          <span className="nfl-po-item-pill">Item {line.po_item || "00010"}</span>
                           {line.service_line && <div style={{ fontSize: "0.72rem", color: "#64748b" }}>Service: {line.service_line}</div>}
                         </td>
                         <td style={{ textAlign: "right", fontWeight: 600 }}>

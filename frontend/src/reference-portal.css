@@ -101,6 +101,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+button, input, select, textarea, optgroup, table, th, td {
+  font-family: var(--ref-font);
+}
+
+code, kbd, samp {
+  font-family: var(--ref-font);
+}
+
 /* ==========================================================================
    Shell Layout: Header + Sidebar + Main
    ========================================================================== */
@@ -2674,12 +2682,12 @@ body {
 
 .nfl-agent-suite-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 16px;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.07);
   margin-bottom: 2rem;
   overflow: hidden;
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .nfl-agent-suite-head {
@@ -2688,7 +2696,7 @@ body {
   align-items: flex-start;
   padding: 1.5rem 1.75rem 1.25rem;
   background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
   gap: 1.25rem;
   flex-wrap: wrap;
 }
@@ -2747,7 +2755,7 @@ body {
   background: #f1f5f9;
   padding: 0.35rem 0.75rem;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
 }
 
 /* Horizontal Interactive Agent Pipeline Ribbon */
@@ -2755,7 +2763,7 @@ body {
   display: flex;
   align-items: stretch;
   background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -2769,7 +2777,7 @@ body {
   padding: 0.85rem 1rem;
   border: none;
   background: transparent;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid #cbd5e1;
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
@@ -2813,8 +2821,8 @@ body {
 }
 
 .nfl-ribbon-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -2826,8 +2834,8 @@ body {
 
 .nfl-ribbon-dot.warning,
 .nfl-ribbon-dot.needs_attention {
-  background: #d97706;
-  box-shadow: 0 0 6px rgba(217, 119, 6, 0.4);
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25), 0 0 8px rgba(245, 158, 11, 0.5);
 }
 
 .nfl-ribbon-dot.working {
@@ -2853,25 +2861,38 @@ body {
 
 .nfl-agent-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 12px;
   overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nfl-agent-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.04);
+  border-color: #94a3b8;
+  box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.08);
 }
 
-.nfl-agent-card.status-needs_attention {
-  border-color: #fed7aa;
-  background: #fffdfb;
+.nfl-agent-card.status-needs_attention,
+.nfl-agent-card.status-warning {
+  border: 1.5px solid #f59e0b;
+  border-left: 5px solid #d97706;
+  background: #fffdf7;
+  box-shadow: 0 4px 14px -2px rgba(217, 119, 6, 0.12);
+}
+
+.nfl-agent-card.status-needs_attention:hover,
+.nfl-agent-card.status-warning:hover {
+  border-color: #d97706;
+  border-left-color: #b45309;
+  box-shadow: 0 6px 18px -2px rgba(217, 119, 6, 0.18);
 }
 
 .nfl-agent-card.status-failed {
-  border-color: #fecaca;
+  border: 1.5px solid #ef4444;
+  border-left: 5px solid #dc2626;
   background: #fffafa;
+  box-shadow: 0 4px 14px -2px rgba(239, 68, 68, 0.1);
 }
 
 .nfl-agent-card-header {
@@ -2885,8 +2906,10 @@ body {
   gap: 1rem;
 }
 
-.nfl-agent-card.status-needs_attention .nfl-agent-card-header {
-  background: #fffdfb;
+.nfl-agent-card.status-needs_attention .nfl-agent-card-header,
+.nfl-agent-card.status-warning .nfl-agent-card-header {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-bottom: 1px solid #fde68a;
 }
 
 .nfl-agent-card-left {
@@ -2906,7 +2929,7 @@ body {
   flex-shrink: 0;
   background: #f1f5f9;
   color: #334155;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   transition: transform 0.15s ease;
 }
 
@@ -2922,9 +2945,10 @@ body {
 
 .nfl-agent-icon-box.warning,
 .nfl-agent-icon-box.needs_attention {
-  background: #fffbeb;
-  color: #d97706;
-  border-color: #fde68a;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 1px 3px rgba(217, 119, 6, 0.15);
 }
 
 .nfl-agent-icon-box.working {
@@ -2953,6 +2977,7 @@ body {
   letter-spacing: 0.05em;
   color: #64748b;
   background: #f1f5f9;
+  border: 1px solid #e2e8f0;
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -2980,7 +3005,7 @@ body {
   font-size: 0.75rem;
   color: #64748b;
   background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   padding: 2px 7px;
   border-radius: 6px;
   font-variant-numeric: tabular-nums;
@@ -3004,9 +3029,10 @@ body {
 
 .nfl-agent-status-badge.needs_attention,
 .nfl-agent-status-badge.warning {
-  background: #fffbeb;
+  background: #fef3c7;
   color: #92400e;
-  border: 1px solid #fde68a;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 1px 4px rgba(217, 119, 6, 0.15);
 }
 
 .nfl-agent-status-badge.working {
@@ -3039,8 +3065,9 @@ body {
   background: #ffffff;
 }
 
-.nfl-agent-card.status-needs_attention .nfl-agent-card-body {
-  background: #fffdfb;
+.nfl-agent-card.status-needs_attention .nfl-agent-card-body,
+.nfl-agent-card.status-warning .nfl-agent-card-body {
+  background: #fffdf7;
 }
 
 .nfl-agent-summary-box {
@@ -3048,7 +3075,7 @@ body {
   align-items: flex-start;
   gap: 0.65rem;
   background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.75rem 1rem;
   margin-top: 1rem;
@@ -3073,9 +3100,10 @@ body {
 
 .nfl-classifier-stat-box {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.75rem 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .nfl-stat-label {
@@ -3102,7 +3130,7 @@ body {
 .nfl-meter-track {
   flex: 1;
   height: 6px;
-  background: #e2e8f0;
+  background: #cbd5e1;
   border-radius: 999px;
   overflow: hidden;
 }
@@ -3120,18 +3148,19 @@ body {
   border-spacing: 0;
   margin-top: 1rem;
   font-size: 0.85rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
   overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
 .nfl-rules-table th {
   background: #f8fafc;
-  color: #475569;
+  color: #334155;
   font-weight: 700;
   text-align: left;
   padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3139,7 +3168,7 @@ body {
 
 .nfl-rules-table td {
   padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
   color: #1e293b;
   vertical-align: middle;
 }
@@ -3161,16 +3190,44 @@ body {
 .nfl-rule-badge.pass {
   background: #dcfce7;
   color: #15803d;
+  border: 1px solid #86efac;
 }
 
 .nfl-rule-badge.warning {
   background: #fef3c7;
-  color: #b45309;
+  color: #92400e;
+  border: 1px solid #f59e0b;
 }
 
 .nfl-rule-badge.fail {
   background: #fee2e2;
   color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+/* Harmonized Value & Item Pills */
+.nfl-observed-pill {
+  display: inline-block;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-family: var(--ref-font);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.nfl-po-item-pill {
+  display: inline-block;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-family: var(--ref-font);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 5px;
 }
 
 /* Verifier 8 Real Steps Deck */
@@ -3188,14 +3245,22 @@ body {
   padding: 0.85rem 1.15rem;
   border-radius: 8px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   gap: 1rem;
   transition: all 0.15s ease;
 }
 
 .nfl-vstep-card:hover {
   background: #f8fafc;
-  border-color: #cbd5e1;
+  border-color: #94a3b8;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.nfl-vstep-card.status-unknown,
+.nfl-vstep-card.status-warning {
+  border-color: #fcd34d;
+  background: #fffdf5;
 }
 
 .nfl-vstep-left {
