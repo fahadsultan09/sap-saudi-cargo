@@ -315,16 +315,7 @@ export default function Home({ userId }) {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
                     <span className="ap-agent-number">{agent.number}</span>
-                    <span
-                      style={{
-                        fontSize: "0.72rem",
-                        fontWeight: 800,
-                        padding: "0.1rem 0.45rem",
-                        borderRadius: "999px",
-                        background: isFlagged ? "#fef3c7" : "#f1f5f9",
-                        color: isFlagged ? "#b45309" : "#475569",
-                      }}
-                    >
+                    <span className={`ap-agent-count ${isFlagged ? "has-alerts" : ""}`}>
                       {loading ? "—" : count}
                     </span>
                   </div>
