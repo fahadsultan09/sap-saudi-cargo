@@ -7,9 +7,6 @@ export const STATIONS = {
     2000: "NBD · Nooriabad Unit",
 };
 
-export const isCreditNote = (c) =>
-    String(c.document_type || c.invoice_type || "").toLowerCase().includes("credit");
-
 const dash = (v) => (v == null || v === "" ? "-" : v);
 
 // Raw API item -> the flat row the table shows. Missing values show "-".
@@ -33,11 +30,9 @@ export function caseToRow(item) {
 
 export const caseBase = {
     endpoint: "/api/v1/cases",
-    params: { limit: 200 },
     pageSize: 25,
     toRow: caseToRow,
-    searchFields: ["invoiceNo", "vendor", "po", "id"],
-    closedStatuses: ["APPROVED", "REJECTED", "CLEARED"],
+    // statuses counted on the "Need Review" card
     attentionStatuses: ["NEEDS_REVIEW", "AWAITING_APPROVAL", "RETURNED"],
     // column keys to hide. Remove a key to show that column.
     hiddenColumns: ["station", "department", "po", "court"],
