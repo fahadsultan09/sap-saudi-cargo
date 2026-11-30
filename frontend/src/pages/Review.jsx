@@ -15,6 +15,7 @@ import {
 import DecisionModal from "../components/DecisionModal";
 import DecisionSuccess from "../components/DecisionSuccess";
 import InvoicePdf from "../components/InvoicePdf";
+import ExtractionPanels from "../components/ExtractionPanels";
 import "../reference-portal.css";
 
 const AGENT_META = {
@@ -456,6 +457,11 @@ export default function Review({ userId, onUserChange, showToast }) {
                         <div style={{ fontSize: "0.85rem", color: "var(--ref-text-muted)", marginBottom: "0.6rem" }}>
                           {step.summary}
                         </div>
+                      )}
+
+                      {/* Scanner: header fields and line items it read */}
+                      {agentKey === "SCANNER" && (
+                        <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
                       )}
 
                       {/* Sub-steps: Real rules evaluated from backend */}
