@@ -8,6 +8,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from messages import has, say
+
 from .contracts import AgentTrace, AgentWorkflowResult
 from .scanner import ScannerExtractionAgent
 from .rules import DeterministicTriageRules
@@ -18,6 +20,12 @@ from .plumb import PlumbReconciliationAgent
 from .progress import progress_snapshot
 
 logger = logging.getLogger("sacc_agents")
+
+
+def _reasons_text(codes: list[str]) -> str:
+    """Reason codes as one text: business sentences when the catalog has them, else the codes themselves."""
+    texts = [say(code, code) for code in codes]
+    return ("; " if any(has(code) for code in codes) else ", ").join(texts)
 
 
 class APAgentOrchestrator:
@@ -73,7 +81,8 @@ class APAgentOrchestrator:
                     agent="CLASSIFIER",
                     status="completed",
                     duration_ms=int((time.perf_counter() - classifier_start) * 1000),
-                    summary=f"Classified document as {classification.get('document_type', 'other')}.",
+                    summary=say("CLASSIFIER_DONE", "Classified document as {document_type}.",
+                                document_type=classification.get("document_type", "other")),
                     details={
                         "document_type": classification.get("document_type"),
                         "confidence": classification.get("confidence"),
@@ -87,11 +96,11 @@ class APAgentOrchestrator:
                     agent="CLASSIFIER",
                     status="failed",
                     duration_ms=int((time.perf_counter() - classifier_start) * 1000),
-                    summary=f"Classification failed: {type(exc).__name__}.",
+                    summary=say("CLASSIFIER_FAILED", "Classification failed: {error_type}.", error_type=type(exc).__name__),
                 )
             )
             raise RuntimeError(
-                f"CLASSIFIER classification failed: {type(exc).__name__}"
+                say("CLASSIFIER_RUN_ABORTED", "CLASSIFIER classification failed: {error_type}", error_type=type(exc).__name__)
             ) from exc
 
         scanner_start = time.perf_counter()
@@ -102,7 +111,7 @@ class APAgentOrchestrator:
                     agent="SCANNER",
                     status=extraction.get("status", "completed"),
                     duration_ms=int((time.perf_counter() - scanner_start) * 1000),
-                    summary=extraction.get("reason", "Extraction step completed."),
+                    summary=extraction.get("reason") or say("SCANNER_DEFAULT_DONE", "Extraction step completed."),
                     details={
                         "job_id": extraction.get("raw_job", {}).get("id"),
                         "job_status": extraction.get("raw_job", {}).get("status"),
@@ -116,10 +125,10 @@ class APAgentOrchestrator:
                     agent="SCANNER",
                     status="failed",
                     duration_ms=int((time.perf_counter() - scanner_start) * 1000),
-                    summary=f"Extraction failed: {type(exc).__name__}.",
+                    summary=say("SCANNER_FAILED", "Extraction failed: {error_type}.", error_type=type(exc).__name__),
                 )
             )
-            raise RuntimeError(f"SCANNER extraction failed: {type(exc).__name__}") from exc
+            raise RuntimeError(say("SCANNER_RUN_ABORTED", "SCANNER extraction failed: {error_type}", error_type=type(exc).__name__)) from exc
 
         rules_start = time.perf_counter()
         try:
@@ -132,7 +141,7 @@ class APAgentOrchestrator:
                     agent="FINANCE_RULES",
                     status="completed",
                     duration_ms=int((time.perf_counter() - rules_start) * 1000),
-                    summary="Deterministic triage rules evaluated the classified and extracted document.",
+                    summary=say("RULES_DONE", "Deterministic triage rules evaluated the classified and extracted document."),
                     details={
                         "review_required": triage.get("review_required"),
                         "rules": triage.get("finance_rules", []),
@@ -147,10 +156,10 @@ class APAgentOrchestrator:
                     agent="FINANCE_RULES",
                     status="failed",
                     duration_ms=int((time.perf_counter() - rules_start) * 1000),
-                    summary=f"Rule evaluation failed: {type(exc).__name__}.",
+                    summary=say("RULES_FAILED", "Rule evaluation failed: {error_type}.", error_type=type(exc).__name__),
                 )
             )
-            raise RuntimeError(f"Finance rules failed: {type(exc).__name__}") from exc
+            raise RuntimeError(say("RULES_RUN_ABORTED", "Finance rules failed: {error_type}", error_type=type(exc).__name__)) from exc
 
         blocking: list[str] = []
         if triage.get("review_required"):
@@ -238,10 +247,8 @@ class APAgentOrchestrator:
                         duration_ms=int(
                             (time.perf_counter() - started) * 1000
                         ),
-                        summary=(
-                            f"PO check returned "
-                            f"{matching.get('result', 'UNKNOWN')}."
-                        ),
+                        summary=say("VERIFIER_DONE", "PO check returned {result}.",
+                                    result=matching.get("result", "UNKNOWN")),
                         details={
                             "reason_codes": matching.get("reason_codes", []),
                             "missing_evidence": matching.get(
@@ -283,7 +290,7 @@ class APAgentOrchestrator:
                         duration_ms=int(
                             (time.perf_counter() - started) * 1000
                         ),
-                        summary=f"PO matching failed: {type(exc).__name__}.",
+                        summary=say("VERIFIER_FAILED", "PO matching failed: {error_type}.", error_type=type(exc).__name__),
                     )
                 )
 
@@ -323,7 +330,7 @@ class APAgentOrchestrator:
                 source_verdict = {
                     "agent": "SOURCE_CHECK",
                     "status": "ERROR",
-                    "summary": f"The SAP data check could not run: {type(exc).__name__}.",
+                    "summary": say("SRC_DONE_ERROR", "The SAP data check could not run: {error_type}.", error_type=type(exc).__name__),
                     "comparisons": [],
                     "discrepancies": [],
                 }
@@ -350,23 +357,22 @@ class APAgentOrchestrator:
                             "rule_code": "TRIAGE_REVIEW_REQUIRED",
                             "outcome": "FAIL",
                             "reason": triage.get("review_reason")
-                            or "Finance rules require review.",
+                            or say("RULE_RESULT_REVIEW", "Finance rules require review."),
                         })
 
                     if triage.get("missing_fields"):
                         rule_results.append({
                             "rule_code": "REQUIRED_FIELDS_MISSING",
                             "outcome": "FAIL",
-                            "reason": "One or more required fields are missing.",
+                            "reason": say("RULE_RESULT_MISSING_FIELDS", "One or more required fields are missing."),
                         })
 
                     if matching and matching.get("result") in {"FAIL", "UNKNOWN"}:
                         rule_results.append({
                             "rule_code": "VERIFIER_PO_MATCH",
                             "outcome": matching["result"],
-                            "reason": ", ".join(
-                                matching.get("reason_codes", [])
-                            ) or "PO matching requires review.",
+                            "reason": _reasons_text(matching.get("reason_codes", []))
+                            or say("RECON_PO_MATCH_FINDING", "PO matching requires review."),
                         })
 
                     if source_verdict.get("status") in {"MISMATCH", "NOT_FOUND", "ERROR"}:
@@ -395,10 +401,8 @@ class APAgentOrchestrator:
                         duration_ms=int(
                             (time.perf_counter() - started) * 1000
                         ),
-                        summary=(
-                            f"Investigation status: "
-                            f"{investigation.get('status')}."
-                        ),
+                        summary=say("RECON_DONE", "Investigation status: {status}.",
+                                    status=investigation.get("status")),
                         details={
                             "finding_count": len(
                                 investigation.get("findings", [])
@@ -421,7 +425,7 @@ class APAgentOrchestrator:
                         duration_ms=int(
                             (time.perf_counter() - started) * 1000
                         ),
-                        summary=f"Investigation failed: {type(exc).__name__}.",
+                        summary=say("RECON_FAILED", "Investigation failed: {error_type}.", error_type=type(exc).__name__),
                     )
                 )
 
@@ -445,10 +449,8 @@ class APAgentOrchestrator:
                             duration_ms=int(
                                 (time.perf_counter() - started) * 1000
                             ),
-                            summary=(
-                                "Payment reconciliation candidates generated; "
-                                "no financial state changed."
-                            ),
+                            summary=say("PLUMB_DONE", "Payment reconciliation candidates generated; "
+                                                      "no financial state changed."),
                             details={
                                 "matched_count": reconciliation.get(
                                     "matched_count", 0
@@ -474,10 +476,8 @@ class APAgentOrchestrator:
                             duration_ms=int(
                                 (time.perf_counter() - started) * 1000
                             ),
-                            summary=(
-                                f"Reconciliation failed: "
-                                f"{type(exc).__name__}."
-                            ),
+                            summary=say("PLUMB_FAILED", "Reconciliation failed: {error_type}.",
+                                        error_type=type(exc).__name__),
                         )
                     )
             else:

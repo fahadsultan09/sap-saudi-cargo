@@ -14,6 +14,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
 
+from messages import say
 from shared.statuses import COMPLETED, FAILED, SKIPPED
 from triage.extraction import ContractError, ExtractionError, get_engine, validate_contract
 
@@ -56,8 +57,9 @@ class ScannerExtractionAgent:
         if kind not in EXTRACTABLE:
             return self._result(
                 SKIPPED,
-                f"CLASSIFIER classified document as {kind}; SCANNER only processes "
-                "invoices and credit notes.",
+                say("SCANNER_SKIPPED_NOT_INVOICE",
+                    "CLASSIFIER classified document as {kind}; SCANNER only processes invoices and credit notes.",
+                    kind=kind),
             )
 
         path = Path(file_path)
@@ -72,14 +74,15 @@ class ScannerExtractionAgent:
         except FutureTimeout:
             return self._result(
                 FAILED,
-                f"Document AI did not finish within {self._timeout_s:g} seconds.",
+                say("SCANNER_TIMEOUT", "Document AI did not finish within {seconds} seconds.",
+                    seconds=f"{self._timeout_s:g}"),
             )
         except ExtractionError:
             logger.warning("SCANNER engine could not process %s", path.name)
-            return self._result(FAILED, "Extraction engine could not process the document.")
+            return self._result(FAILED, say("SCANNER_ENGINE_FAILED", "Extraction engine could not process the document."))
         except Exception:
             logger.exception("SCANNER engine call failed for %s", path.name)
-            return self._result(FAILED, "Extraction engine error.")
+            return self._result(FAILED, say("SCANNER_ENGINE_ERROR", "Extraction engine error."))
 
         raw_job = {
             "id": job.get("id"),
@@ -89,7 +92,7 @@ class ScannerExtractionAgent:
         if job.get("status") != COMPLETED:
             return self._result(
                 FAILED,
-                f"Document AI job ended with status {job.get('status')!r}.",
+                say("SCANNER_JOB_STATUS", "Document AI job ended with status {status}.", status=job.get("status")),
                 raw_job,
             )
 
@@ -100,16 +103,16 @@ class ScannerExtractionAgent:
             logger.warning("SCANNER result for %s failed the pipeline contract", path.name)
             return self._result(
                 FAILED,
-                "Extraction result did not match the pipeline format.",
+                say("SCANNER_BAD_FORMAT", "Extraction result did not match the pipeline format."),
                 raw_job,
             )
         except Exception:
             logger.exception("SCANNER result conversion failed for %s", path.name)
-            return self._result(FAILED, "Result conversion error.", raw_job)
+            return self._result(FAILED, say("SCANNER_CONVERSION_ERROR", "Result conversion error."), raw_job)
 
         return self._result(
             COMPLETED,
-            f"Extraction completed with {raw_job['engine']}.",
+            say("SCANNER_DONE", "Extraction completed with {engine}.", engine=raw_job["engine"]),
             raw_job,
             converted,
         )
@@ -123,14 +126,14 @@ class ScannerExtractionAgent:
     @staticmethod
     def _input_problem(path: Path) -> str | None:
         if not path.is_file():
-            return "Document file was not found."
+            return say("SCANNER_FILE_NOT_FOUND", "Document file was not found.")
         if path.suffix.lower() not in ALLOWED_SUFFIXES:
-            return f"Unsupported file type {path.suffix or '(none)'}."
+            return say("SCANNER_UNSUPPORTED_FILE", "Unsupported file type {suffix}.", suffix=path.suffix or "(none)")
         size = path.stat().st_size
         if size == 0:
-            return "Document file is empty."
+            return say("SCANNER_FILE_EMPTY", "Document file is empty.")
         if size > MAX_FILE_BYTES:
-            return "Document file exceeds the size limit."
+            return say("SCANNER_FILE_TOO_LARGE", "Document file exceeds the size limit.")
         return None
 
     @staticmethod

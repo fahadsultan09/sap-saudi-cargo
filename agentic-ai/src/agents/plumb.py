@@ -3,6 +3,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from messages import say
+
 
 def _money(value: Any) -> Decimal | None:
     if value is None or isinstance(value, bool):
@@ -40,11 +42,11 @@ class PlumbReconciliationAgent:
             if len(candidates) == 1:
                 status = "MATCH_CANDIDATE"
                 target = {"case_id": candidates[0].get("case_id"), "sap_document_id": candidates[0].get("sap_document_id")}
-                reason = "Unique exact reference, currency and amount match; reconciliation still requires AP Core confirmation."
+                reason = say("PLUMB_MATCH", "Unique exact reference, currency and amount match; reconciliation still requires AP Core confirmation.")
             elif len(candidates) > 1:
-                status, target, reason = "AMBIGUOUS", None, "Multiple posted items satisfy the supplied match keys."
+                status, target, reason = "AMBIGUOUS", None, say("PLUMB_AMBIGUOUS", "Multiple posted items satisfy the supplied match keys.")
             else:
-                status, target, reason = "UNMATCHED", None, "No exact match using invoice reference, currency and amount."
+                status, target, reason = "UNMATCHED", None, say("PLUMB_NO_MATCH", "No exact match using invoice reference, currency and amount.")
             matches.append({"payment_reference": item.get("payment_reference"), "invoice_reference": item.get("invoice_number") or item.get("reference"),
                             "status": status, "candidate": target, "reason": reason,
                             "decision_class": "MODEL_JUDGEMENT"})

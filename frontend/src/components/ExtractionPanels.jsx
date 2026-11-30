@@ -15,6 +15,9 @@ const HIDDEN_HEADER_KEYS = new Set([
   "ocr_text",
   "pages",
   "tables",
+  // Not shown in the Scanner's header fields.
+  "supplier_id",
+  "company_code",
 ]);
 const ROW_LEVEL_KEYS = [
   "invoice_number",
@@ -26,7 +29,18 @@ const ROW_LEVEL_KEYS = [
   "total_amount",
   "po_number",
 ];
-const LINE_SKIP_KEYS = new Set(["id", "index", "line_number", "line_no", "line"]);
+// Columns left out of the line items table: row numbering, and the coding columns the Scanner does not fill.
+const LINE_SKIP_KEYS = new Set([
+  "id",
+  "index",
+  "line_number",
+  "line_no",
+  "line",
+  "item_number",
+  "gl_account",
+  "cost_center",
+  "tax_code",
+]);
 const LINE_PREFERRED = [
   "description",
   "quantity",
@@ -66,6 +80,8 @@ function isMoneyKey(key) {
 function display(value, key) {
   if (value === null || value === undefined || String(value).trim() === "") return "—";
   if (isMoneyKey(key) && toNum(value) !== null) return fmtMoney(value);
+  // A confidence score is shown to two decimals (0.91), not as the full number.
+  if (key === "confidence" && toNum(value) !== null) return toNum(value).toFixed(2);
   return String(value);
 }
 

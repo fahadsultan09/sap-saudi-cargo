@@ -2,7 +2,7 @@ from __future__ import annotations
 import hashlib, hmac, os, uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal
+from typing import Any, Callable, Literal, NamedTuple
 
 from fastapi import (
     Depends,
@@ -12,6 +12,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     status,
 )
@@ -19,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .config import APP_ENV, DB_PATH, LEASE_SECONDS, MAX_WORK_ATTEMPTS, SERVICE_API_KEY
 from .db import connect, dumps, init_db, loads, now, transaction
+from .messages import say
 from .review_checks import review_exceptions
 from .schemas import (
     Actor,
@@ -126,7 +128,126 @@ def case_dict(row) -> dict[str, Any]:
             "po_number",
         ):
             d[name] = live.get(name)
+    # Top-level copy so clients do not have to dig into fields. Same rule as the document_type filter below.
+    d["document_type"] = (
+        d["fields"].get("document_type")
+        or (d["validation"].get("ai_core") or {}).get("document_type")
+        or DEFAULT_DOCUMENT_TYPE
+    )
     return d
+
+
+# ---------------------------------------------------------------------------
+# Case filters. ONE list of the query params that can filter cases.
+# Used by GET /api/v1/cases and GET /api/v1/cases/search.
+# To allow a new filter, add one line to CASE_FILTERS. Nothing else changes.
+#
+#   ?document_type=credit_note
+#   ?document_type=invoice&status=NEEDS_REVIEW,RETURNED
+#   ?po_number=4500000101&supplier_name=hydraulics
+#
+# mode "in"   : value must equal one of the (comma separated) values
+# mode "ci"   : same, but ignores case and spaces around the stored value
+# mode "like" : partial match, case-insensitive. Commas are NOT split (names contain commas).
+# ---------------------------------------------------------------------------
+DEFAULT_DOCUMENT_TYPE = "invoice"
+
+
+class CaseFilter(NamedTuple):
+    expr: str  # SQL expression to compare
+    mode: str = "in"  # "in" | "ci" | "like"
+    default: str | None = None  # used when expr is NULL (mode "in" only)
+    normalize: Callable[[str], str] = str  # applied to each value from the URL
+
+
+# document_type is not a column. It lives in the JSON columns, so look in the places it is written:
+# the saved fields, the live fields while agents run, and the classifier's answer.
+# Rows with none of them count as DEFAULT_DOCUMENT_TYPE.
+DOCUMENT_TYPE_SQL = (
+    "COALESCE("
+    "json_extract(fields_json,'$.document_type'),"
+    "json_extract(validation_json,'$.live_fields.document_type'),"
+    "json_extract(validation_json,'$.ai_core.document_type'))"
+)
+
+CASE_FILTERS: dict[str, CaseFilter] = {
+    "status": CaseFilter("status", "in", None, str.upper),
+    "document_type": CaseFilter(DOCUMENT_TYPE_SQL, "in", DEFAULT_DOCUMENT_TYPE, str.lower),
+    "po_number": CaseFilter("po_number", "ci", None, str.casefold),
+    "supplier_id": CaseFilter("supplier_id", "ci", None, str.casefold),
+    "invoice_number": CaseFilter("invoice_number", "ci", None, str.casefold),
+    "company_code": CaseFilter("company_code", "ci", None, str.casefold),
+    "supplier_name": CaseFilter("supplier_name", "like", None, str.casefold),
+    "currency": CaseFilter("currency", "in", None, str.upper),
+    "created_by": CaseFilter("created_by", "ci", None, str.casefold),
+}
+
+PAGING_PARAMS = {"limit", "offset"}
+
+# ?q=text searches all of these columns at once (any one may match). Other filters are ANDed with it.
+SEARCH_PARAM = "q"
+SEARCH_COLUMNS = ("invoice_number", "supplier_name", "supplier_id", "po_number", "id")
+
+# ?state=open or ?state=closed is a shortcut for a group of statuses, so clients do not send the whole list.
+# "closed" is the list below. "open" is every other status, so a new status counts as open by default.
+STATE_PARAM = "state"
+CLOSED_STATUSES = ("APPROVED", "POSTED", "REJECTED")
+
+
+def _like_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def build_case_filters(params) -> tuple[str, list[Any]]:
+    """Query string -> ("WHERE a AND b", [args]). Returns ("", []) when nothing is filtered."""
+    unknown = set(params.keys()) - set(CASE_FILTERS) - PAGING_PARAMS - {SEARCH_PARAM, STATE_PARAM}
+    if unknown:
+        # A typo such as ?documnt_type=... would otherwise quietly return every case.
+        raise HTTPException(400, f"Unknown filter: {', '.join(sorted(unknown))}")
+
+    clauses: list[str] = []
+    args: list[Any] = []
+
+    for name, f in CASE_FILTERS.items():
+        raw = params.get(name)
+        if raw is None or not raw.strip():
+            continue
+
+        if f.mode == "like":
+            clauses.append(f"lower(coalesce({f.expr},'')) LIKE ? ESCAPE '\\'")
+            args.append(f"%{_like_escape(f.normalize(raw.strip()))}%")
+            continue
+
+        values = [f.normalize(v.strip()) for v in raw.split(",") if v.strip()]
+        if not values:
+            continue
+        marks = ",".join("?" * len(values))
+
+        if f.mode == "ci":
+            clauses.append(f"lower(trim(coalesce({f.expr},''))) IN ({marks})")
+        elif f.default is not None:
+            clauses.append(f"COALESCE({f.expr}, ?) IN ({marks})")
+            args.append(f.default)
+        else:
+            clauses.append(f"{f.expr} IN ({marks})")
+        args.extend(values)
+
+    state = (params.get(STATE_PARAM) or "").strip().lower()
+    if state:
+        if state not in ("open", "closed"):
+            raise HTTPException(400, "state must be 'open' or 'closed'")
+        marks = ",".join("?" * len(CLOSED_STATUSES))
+        clauses.append(f"status {'IN' if state == 'closed' else 'NOT IN'} ({marks})")
+        args.extend(CLOSED_STATUSES)
+
+    q = (params.get(SEARCH_PARAM) or "").strip()
+    if q:
+        any_col = " OR ".join(f"lower(coalesce({col},'')) LIKE ? ESCAPE '\\'" for col in SEARCH_COLUMNS)
+        clauses.append(f"({any_col})")
+        args.extend([f"%{_like_escape(q.casefold())}%"] * len(SEARCH_COLUMNS))
+
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    return where, args
 
 
 @app.get("/health")
@@ -136,54 +257,26 @@ def health():
 
 @app.get("/api/v1/cases/search", dependencies=[Depends(service_auth)])
 def search_cases(
-    po_number: str | None = Query(default=None),
-    supplier_name: str | None = Query(default=None),
-    supplier_id: str | None = Query(default=None),
-    invoice_number: str | None = Query(default=None),
-    company_code: str | None = Query(default=None),
-    status_filter: str | None = Query(default=None, alias="status"),
+    request: Request,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ):
-    """Find cases by PO number, vendor name, or other key fields. Filters are ANDed.
-    po_number, supplier_id, invoice_number and company_code are exact (case-insensitive).
-    supplier_name is a partial match."""
-    clauses: list[str] = []
-    params: list[Any] = []
-
-    def exact(column: str, value: str | None) -> None:
-        if value and value.strip():
-            clauses.append(f"lower(trim(coalesce({column},''))) = ?")
-            params.append(value.strip().casefold())
-
-    exact("po_number", po_number)
-    exact("supplier_id", supplier_id)
-    exact("invoice_number", invoice_number)
-    exact("company_code", company_code)
-
-    if supplier_name and supplier_name.strip():
-        clauses.append("lower(coalesce(supplier_name,'')) LIKE ? ESCAPE '\\'")
-        params.append(f"%{_like_escape(supplier_name.strip().casefold())}%")
-    if status_filter:
-        clauses.append("status = ?")
-        params.append(status_filter.upper())
-
-    if not clauses:
+    """Find cases by PO number, vendor name, document type or other key fields. Filters are ANDed.
+    Which fields work is listed in CASE_FILTERS. At least one filter is required."""
+    where, args = build_case_filters(request.query_params)
+    if not where:
         raise HTTPException(
             400,
-            "Give at least one search field: po_number, supplier_name, supplier_id, invoice_number, company_code or status",
+            f"Give at least one search field: {', '.join([*CASE_FILTERS, SEARCH_PARAM, STATE_PARAM])}",
         )
 
-    where = " AND ".join(clauses)
     with connect() as c:
         rows = c.execute(
             "SELECT id,status,invoice_number,supplier_id,supplier_name,company_code,po_number,total_amount,currency,created_at "
-            f"FROM cases WHERE {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
-            (*params, limit, offset),
+            f"FROM cases {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (*args, limit, offset),
         ).fetchall()
-        total = c.execute(
-            f"SELECT COUNT(*) n FROM cases WHERE {where}", params
-        ).fetchone()["n"]
+        total = c.execute(f"SELECT COUNT(*) n FROM cases {where}", args).fetchone()["n"]
 
     return {
         "items": [{"case_id": r["id"], **{k: r[k] for k in r.keys() if k != "id"}} for r in rows],
@@ -204,32 +297,21 @@ def get_case(case_id: str):
 
 @app.get("/api/v1/cases", dependencies=[Depends(service_auth)])
 def list_cases(
-    status_filter: str | None = Query(default=None, alias="status"),
+    request: Request,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ):
-    # status can be one or several, comma separated: ?status=NEEDS_REVIEW,RETURNED
-    statuses = (
-        [x.strip().upper() for x in status_filter.split(",") if x.strip()]
-        if status_filter
-        else []
-    )
+    """List cases, newest first. Any filter in CASE_FILTERS can be sent as a query param,
+    for example ?document_type=credit_note or ?status=NEEDS_REVIEW,RETURNED. No filter returns everything."""
+    where, args = build_case_filters(request.query_params)
+
     with connect() as c:
-        if statuses:
-            marks = ",".join("?" * len(statuses))
-            rows = c.execute(
-                f"SELECT * FROM cases WHERE status IN ({marks}) ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (*statuses, limit, offset),
-            ).fetchall()
-            total = c.execute(
-                f"SELECT COUNT(*) n FROM cases WHERE status IN ({marks})", statuses
-            ).fetchone()["n"]
-        else:
-            rows = c.execute(
-                "SELECT * FROM cases ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
-            total = c.execute("SELECT COUNT(*) n FROM cases").fetchone()["n"]
+        rows = c.execute(
+            f"SELECT * FROM cases {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (*args, limit, offset),
+        ).fetchall()
+        total = c.execute(f"SELECT COUNT(*) n FROM cases {where}", args).fetchone()["n"]
+
     return {
         "items": [case_dict(r) for r in rows],
         "total": total,
@@ -315,7 +397,7 @@ async def upload_invoice(
                     "duplicate": True,
                     "duplicate_type": "EXACT_FILE",
                     "document_ref": existing["document_ref"],
-                    "message": "Existing case returned; no second work item created.",
+                    "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
                 }
 
             os.replace(temp_path, final_path)
@@ -382,7 +464,7 @@ async def upload_invoice(
             "file_name": filename,
             "size_bytes": size,
             "sha256": sha,
-            "message": "PDF stored and case/work item registered.",
+            "message": say("CORE_UPLOAD_REGISTERED", "PDF stored and case/work item registered."),
         }
     except HTTPException:
         if final_path:
@@ -422,7 +504,7 @@ def register_upload(req: RegisterUpload):
                 "status": existing["status"],
                 "duplicate": True,
                 "duplicate_type": "EXACT_FILE",
-                "message": "Existing case returned; no second work item created.",
+                "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
             }
         c.execute(
             "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
@@ -653,16 +735,16 @@ def route_case(
     next_status = "NEEDS_REVIEW" if blocking else "READY_FOR_APPROVAL"
     full_match = (validation.get("source_verdict") or {}).get("status") == "MATCH"
     if duplicate:
-        reason = "Potential duplicate invoice; compare with matched case."
+        reason = say("CORE_POTENTIAL_DUPLICATE", "Potential duplicate invoice; compare with matched case.")
     # A full-match verdict says "approve right away"; it must not be shown when AP Core's own checks block.
     elif summary and not (blocking and full_match):
         reason = summary
     elif exceptions:
-        reason = "Payment blocked · " + "; ".join(exceptions)
+        reason = say("CORE_PAYMENT_BLOCKED", "Payment blocked · {reasons}", reasons="; ".join(exceptions))
     elif blocking:
-        reason = "Required fields or validations need human review."
+        reason = say("CORE_REVIEW_NEEDED", "Required fields or validations need human review.")
     else:
-        reason = "Required fields present; awaiting independent approval."
+        reason = say("CORE_AWAITING_APPROVAL", "Required fields present; awaiting independent approval.")
     # Agent checks (e.g. VERIFIER's PO match) are kept; the duplicate check is AP Core's own.
     merged_validation = {
         **validation,
@@ -701,9 +783,9 @@ def route_case(
             "REQUIRED_FIELDS_PRESENT",
             "FAIL" if missing else "PASS",
             (
-                f"Missing fields: {', '.join(missing)}"
+                say("CORE_MISSING_FIELDS", "Missing fields: {fields}", fields=", ".join(missing))
                 if missing
-                else "All required invoice fields are present."
+                else say("CORE_REQUIRED_PRESENT", "All required invoice fields are present.")
             ),
             dumps({"missing_fields": missing}),
             stamp,
@@ -1075,7 +1157,8 @@ def complete_work(work_item_id: str, req: WorkCompletion):
             c.execute(
                 "UPDATE cases SET status='PROCESSING_ERROR',review_reason=?,updated_at=?,version=version+1 WHERE id=? AND status='PROCESSING'",
                 (
-                    "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF.",
+                    say("CORE_PROCESSING_FAILED",
+                        "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF."),
                     stamp,
                     row["case_id"],
                 ),
@@ -1161,7 +1244,7 @@ def correct_fields(
                 "STATE_TRANSITION",
                 "SYSTEM_ACTION",
                 "ap-core",
-                "Reopened for review after correction.",
+                say("CORE_REOPENED", "Reopened for review after correction."),
                 {"from": row["status"], "to": "NEEDS_REVIEW"},
             )
         # A person checked the fields against the document, so earlier agent flags no longer apply; AP Core's own rules run again.
@@ -1225,7 +1308,7 @@ def processor_action(
             target, event_type, reason = (
                 "READY_FOR_APPROVAL",
                 "PROCESSOR_REVIEWED",
-                "Reviewed by processor; awaiting independent approval.",
+                say("CORE_REVIEWED", "Reviewed by processor; awaiting independent approval."),
             )
         elif action == "flag":
             if len(req.comment.strip()) < 3:
@@ -1278,7 +1361,7 @@ def processor_action(
             target, event_type, reason = (
                 "RECEIVED",
                 "EXTRACTION_REQUEUED",
-                "Processor requested a new extraction and validation run.",
+                say("CORE_REEXTRACTION", "Processor requested a new extraction and validation run."),
             )
         # Processor review also participates in separation of duties.
         c.execute(
@@ -1357,7 +1440,7 @@ def decide(
                 },
             )
         reason = (
-            "Approved. SAP posting is not enabled in this AP Core build."
+            say("CORE_APPROVED_NO_POSTING", "Approved. SAP posting is not enabled in this AP Core build.")
             if target == "APPROVED"
             else comment
         )
@@ -1375,6 +1458,3 @@ def decide(
             {"role": actor.role, "from": current, "to": target},
         )
     return {"case_id": case_id, "status": target, "version": row["version"] + 1}
-
-def _like_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
