@@ -29,6 +29,7 @@ CATEGORY_TO_TYPE: dict[str, DocumentType] = {
 
 REQUIRED_FIELDS: tuple[str, ...] = ("invoice_number", "invoice_date", "supplier_name", "total_amount", "currency")
 ADVISORY_FIELDS: tuple[str, ...] = ("po_number",)
+DEFAULT_REQUIRED_FIELDS = REQUIRED_FIELDS  # the fields every invoice must have unless a client sets its own
 
 DOX_FIELD_ALIASES: dict[str, str] = {
     "documentNumber": "invoice_number",
@@ -100,14 +101,20 @@ def build_lookup(extraction: list[dict[str, Any]]) -> dict[str, str]:
     return lookup
 
 
-def _rule(rule_id: str, description: str, observed: str, outcome: str, *, blocking: bool) -> dict[str, Any]:
-    return {
+def _rule(rule_id: str, description: str, observed: str, outcome: str, *, blocking: bool,
+          parameter: str | None = None) -> dict[str, Any]:
+    """One row of the rules table. observed and outcome are always at the top level: the review screen reads them
+    there. `parameter` states the limit the row was checked against, when there is one."""
+    rule = {
         "rule_id": rule_id,
         "description": description,
         "observed": observed,
         "outcome": outcome,  # PASS | FAIL | UNKNOWN | WARNING
         "blocking": blocking,
     }
+    if parameter is not None:
+        rule["parameter"] = parameter
+    return rule
 
 
 # ── Step 1: document type ──────────────────────────────────────────────────
@@ -211,7 +218,7 @@ def validate_extraction(state: dict[str, Any]) -> dict[str, Any]:
     header = state.get("header_fields", {})
     confidences: dict[str, float | None] = state.get("field_confidences", {})
     line_items = state.get("line_items", [])
-    doc_type = state.get("document_type")
+    doc_type = _normalize_type(state.get("document_type"))
     conflicts = state.get("duplicate_fields", [])
     clamped = state.get("clamped_confidences", [])
 
@@ -272,37 +279,37 @@ def validate_extraction(state: dict[str, Any]) -> dict[str, Any]:
                                 fields=", ".join(missing_advisory)))
 
     rules: list[dict[str, Any]] = []
+    # Two rows per required field: is it there (blocking), and how sure was the reading (advisory).
     for name in REQUIRED_FIELDS:
+        missing = name in missing_required
+        rules.append(_rule(
+            f"REQUIRED_FIELD:{name}", say("RULE_FIELD_PRESENT", "{field} must be present", field=name),
+            "Missing" if missing else "Present", "FAIL" if missing else "PASS", blocking=True,
+        ))
         conf = known.get(name)
-        is_missing = name in missing_required
-        is_low = conf is not None and conf < MIN_REQUIRED_FIELD_CONFIDENCE
-        rules.append({
-            "rule_id": f"FIELD:{name}",
-            "description": say("RULE_FIELD_PRESENT", "{field} must be present and confidently extracted", field=name),
-            "present": {
-                "observed": "Missing" if is_missing else "Present",
-                "outcome": "FAIL" if is_missing else "PASS",
-                "blocking": True,
-            },
-            "confidence": {
-                "observed": None if conf is None else round(conf, 4),
-                "outcome": "UNKNOWN" if conf is None else ("WARNING" if is_low else "PASS"),
-                "blocking": False,
-            },
-        })
-
+        limit = f"Minimum confidence: {MIN_REQUIRED_FIELD_CONFIDENCE}"
+        description = say("RULE_FIELD_CONFIDENCE", "Confidence of {field} (advisory)", field=name)
+        if conf is None:
+            rules.append(_rule(f"FIELD_CONFIDENCE:{name}", description, "Not reported", "UNKNOWN",
+                               blocking=False, parameter=limit))
+        else:
+            rules.append(_rule(f"FIELD_CONFIDENCE:{name}", description, f"{conf:.2f}",
+                               "WARNING" if conf < MIN_REQUIRED_FIELD_CONFIDENCE else "PASS",
+                               blocking=False, parameter=limit))
 
     if overall is None:
         rules.append(_rule("OVERALL_CONFIDENCE",
                            say("RULE_OVERALL_CONFIDENCE", "Overall confidence at least {threshold}",
                                threshold=MIN_CONFIDENCE_THRESHOLD),
-                           "Not reported", "UNKNOWN", blocking=True))
+                           "Not reported", "UNKNOWN", blocking=True,
+                           parameter=f"Minimum confidence: {MIN_CONFIDENCE_THRESHOLD}"))
     else:
         rules.append(_rule("OVERALL_CONFIDENCE",
                            say("RULE_OVERALL_CONFIDENCE", "Overall confidence at least {threshold}",
                                threshold=MIN_CONFIDENCE_THRESHOLD),
                            f"{overall:.2f}",
-                           "FAIL" if overall < MIN_CONFIDENCE_THRESHOLD else "PASS", blocking=True))
+                           "FAIL" if overall < MIN_CONFIDENCE_THRESHOLD else "PASS", blocking=True,
+                           parameter=f"Minimum confidence: {MIN_CONFIDENCE_THRESHOLD}"))
     rules.append(_rule("LINE_ITEMS_PRESENT", say("RULE_LINE_ITEMS", "At least one line item"),
                        str(len(line_items)), "PASS" if line_items else "FAIL", blocking=True))
     if doc_type in EXTRACTABLE_TYPES:
@@ -356,7 +363,7 @@ def review_node(state: dict[str, Any]) -> dict[str, Any]:
 
 def build_triage_result(state: dict[str, Any]) -> dict[str, Any]:
     result = TriageResult(
-        document_type=state.get("document_type", DocumentType.OTHER.value),
+        document_type=_normalize_type(state.get("document_type")) or DocumentType.OTHER.value,
         extracted_header_fields=state.get("header_fields", {}),
         field_flags=state.get("field_flags", {}),
         line_items=state.get("line_items", []),
