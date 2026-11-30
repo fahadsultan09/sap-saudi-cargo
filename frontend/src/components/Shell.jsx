@@ -4,6 +4,67 @@ import { canApprove, config, saveUserId } from "../lib/config";
 import { apiJson, signOutUrl } from "../lib/api";
 import "../reference-portal.css";
 
+export const ROLES = {
+  APPROVER: "APPROVER",
+  PROCESSOR: "PROCESSOR",
+};
+
+export const APPROVER_VISIBLE_STATUSES = new Set([
+  "NEEDS_REVIEW",
+  "RETURNED",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "POSTING",
+  "POSTED",
+  "POSTING_ERROR",
+]);
+
+export const PROCESSOR_VISIBLE_STATUSES = new Set([
+  "NEEDS_REVIEW",
+  "RETURNED",
+  "PROCESSING_ERROR",
+  "APPROVED",
+  "REJECTED",
+  "POSTING",
+  "POSTED",
+  "POSTING_ERROR",
+]);
+
+export const ROLE_VISIBLE_STATUSES = {
+  [ROLES.APPROVER]: APPROVER_VISIBLE_STATUSES,
+  [ROLES.PROCESSOR]: PROCESSOR_VISIBLE_STATUSES,
+};
+
+export const STATUS_META = {
+  NEEDS_REVIEW: { label: "Needs Review", variant: "warning" },
+  RETURNED: { label: "Returned", variant: "warning" },
+  PENDING_APPROVAL: { label: "Pending Approval", variant: "info" },
+  PROCESSING_ERROR: { label: "Processing Error", variant: "danger" },
+  APPROVED: { label: "Approved", variant: "success" },
+  REJECTED: { label: "Rejected", variant: "danger" },
+  POSTING: { label: "Posting", variant: "info" },
+  POSTED: { label: "Posted", variant: "success" },
+  POSTING_ERROR: { label: "Posting Error", variant: "danger" },
+};
+
+export function getVisibleStatuses(role) {
+  const set = ROLE_VISIBLE_STATUSES[role];
+  return set ? Array.from(set) : [];
+}
+
+export function canViewStatus(role, status) {
+  const set = ROLE_VISIBLE_STATUSES[role];
+  return set ? set.has(status) : false;
+}
+
+function normalizeRole(rawRole, fallbackApprover) {
+  const upper = String(rawRole || "").toUpperCase();
+  if (upper === ROLES.APPROVER) return ROLES.APPROVER;
+  if (upper === ROLES.PROCESSOR) return ROLES.PROCESSOR;
+  return fallbackApprover ? ROLES.APPROVER : ROLES.PROCESSOR;
+}
+
 export default function Shell({ userId, onUserChange, onSignOut, toast, session, localUser }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
@@ -21,6 +82,13 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
 
+  const user = localUser;
+  const activeRole = normalizeRole(
+    session?.role || user?.role,
+    typeof canApprove === "function" ? canApprove(user || session) : false
+  );
+  const visibleStatuses = getVisibleStatuses(activeRole);
+
   function handleSignOut() {
     setRoleDropdownOpen(false);
     if (onSignOut) {
@@ -30,6 +98,12 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
       window.location.href = signOutUrl();
     }
   }
+
+  // Clear cached cases when role or user changes
+  useEffect(() => {
+    casesCache.current = { items: [], loadedAt: 0, loading: null };
+    setSearchResults([]);
+  }, [userId, activeRole]);
 
   useEffect(() => {
     function handleKeyDown(e) {
@@ -74,10 +148,12 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
 
   // Partial, case-insensitive match on PO, invoice number, supplier name and supplier id.
   // Exact PO or invoice hits first, then starts-with, then contains.
-  function filterCases(items, text) {
+  function filterCases(items, text, role) {
     const t = text.toLowerCase();
     const ranked = [];
     for (const c of items) {
+      if (!canViewStatus(role, c.status)) continue;
+
       const po = String(c.po_number || "").toLowerCase();
       const inv = String(c.invoice_number || "").toLowerCase();
       const name = String(c.supplier_name || "").toLowerCase();
@@ -110,7 +186,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
     getCases()
       .then((items) => {
         if (reqId !== searchReqId.current) return; // a newer search started
-        setSearchResults(filterCases(items, text));
+        setSearchResults(filterCases(items, text, activeRole));
       })
       .catch(() => {
         if (reqId === searchReqId.current) setSearchResults([]);
@@ -119,7 +195,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
         if (reqId === searchReqId.current) setSearchLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchText]);
+  }, [searchText, activeRole]);
 
   // Close the dropdown when clicking outside the search box.
   useEffect(() => {
@@ -148,7 +224,6 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
     }
   }
 
-  const user = localUser;
   const displayName = session?.name || user?.name || "Faizan Saleem";
   const roleLabel =
     (session?.role &&
@@ -163,16 +238,17 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
       try {
         const data = await apiJson("GET", "/api/v1/cases?limit=200");
         if (alive && data?.items) {
+          const actionStatuses =
+            activeRole === ROLES.APPROVER
+              ? new Set(["NEEDS_REVIEW", "RETURNED", "PENDING_APPROVAL"])
+              : new Set(["NEEDS_REVIEW", "RETURNED", "PROCESSING_ERROR"]);
+
           const pending = data.items.filter(
             (c) =>
-              c.status === "NEEDS_REVIEW" ||
-              c.status === "AWAITING_APPROVAL" ||
-              c.status === "RETURNED" ||
-              c.status === "PROCESSING_ERROR"
+              canViewStatus(activeRole, c.status) &&
+              actionStatuses.has(c.status)
           );
-          if (pending.length > 0) {
-            setReviewCount(pending.length);
-          }
+          setReviewCount(pending.length);
         }
       } catch (err) {
         // gracefully keep default
@@ -180,7 +256,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
     }
     loadPendingCount();
     return () => { alive = false; };
-  }, [userId]);
+  }, [userId, activeRole]);
 
   return (
     <div className="ref-shell">
@@ -266,7 +342,9 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                       {item.total_amount && (
                         <span>{item.currency} {item.total_amount}</span>
                       )}
-                      <span className="ref-search-status">{item.status}</span>
+                      <span className="ref-search-status">
+                        {STATUS_META[item.status]?.label || item.status}
+                      </span>
                     </div>
                   </button>
                 ))}
@@ -386,7 +464,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
 
             <div className="ref-nav-group-title">INVOICE MANAGEMENT</div>
             <ul className="ref-nav-list">
-                            <li>
+              <li>
                 <NavLink
                   to="/worklist"
                   className={({ isActive }) => `ref-nav-item${isActive ? " active" : ""}`}
@@ -414,7 +492,6 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                   <span>Credit Notes</span>
                 </NavLink>
               </li>
-                
             </ul>
 
             <div className="ref-nav-group-title">GOVERNANCE & AUDIT</div>
@@ -455,7 +532,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
         )}
 
         <main className="ref-main-content">
-          <Outlet />
+          <Outlet context={{ activeRole, visibleStatuses, canViewStatus }} />
         </main>
       </div>
 
