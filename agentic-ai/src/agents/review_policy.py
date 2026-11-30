@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+from messages import say
+
 import os
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -91,48 +93,41 @@ def decide_review(
 
     if mode == "manual":
         codes.append("MANUAL_MODE_ENABLED")
-        reasons.append("Manual review is required by configuration.")
+        reasons.append(say("POLICY_MANUAL_BY_CONFIG", "Manual review is required by configuration."))
 
     if classification not in {"invoice", "credit_note"}:
         codes.append("UNSUPPORTED_DOCUMENT_TYPE")
-        reasons.append(
-            "Document is not confidently classified as an invoice "
-            "or credit note."
-        )
+        reasons.append(say("POLICY_NOT_CLASSIFIED",
+                           "Document is not confidently classified as an invoice or credit note."))
 
     if score is None:
         codes.append("INVALID_CONFIDENCE")
-        reasons.append("Classification confidence is missing or invalid.")
+        reasons.append(say("POLICY_CONFIDENCE_INVALID", "Classification confidence is missing or invalid."))
     elif score < threshold:
         codes.append("LOW_CONFIDENCE")
-        reasons.append(
-            f"Confidence {score:.0%} is below the {threshold:.0%} threshold."
-        )
+        reasons.append(say("POLICY_CONFIDENCE_LOW", "Confidence {score} is below the {threshold} threshold.",
+                           score=f"{score:.0%}", threshold=f"{threshold:.0%}"))
 
     if not required_fields_complete:
         codes.append("MISSING_REQUIRED_FIELDS")
-        reasons.append("One or more required fields are missing.")
+        reasons.append(say("POLICY_REQUIRED_FIELDS", "One or more required fields are missing."))
 
     if not critical_fields_confident:
         codes.append("LOW_CRITICAL_FIELD_CONFIDENCE")
-        reasons.append(
-            "One or more critical extracted fields need verification."
-        )
+        reasons.append(say("POLICY_CRITICAL_FIELDS", "One or more critical extracted fields need verification."))
 
     if not validation_passed:
         codes.append("VALIDATION_FAILED")
-        reasons.append("Finance validation did not pass.")
+        reasons.append(say("POLICY_FINANCE_FAILED", "Finance validation did not pass."))
 
     if not duplicate_check_passed:
         codes.append("DUPLICATE_CHECK_FAILED")
-        reasons.append("Duplicate check did not pass.")
+        reasons.append(say("POLICY_DUPLICATE_FAILED", "Duplicate check did not pass."))
 
     eligible = not codes
 
     if eligible:
-        reasons.append(
-            "Configured confidence and validation requirements passed."
-        )
+        reasons.append(say("POLICY_PASSED", "Configured confidence and validation requirements passed."))
 
     return ReviewDecision(
         manual_review_required=not eligible,

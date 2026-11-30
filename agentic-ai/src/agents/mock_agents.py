@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from messages import say
+
 
 class MockClassifierAgent:
     """Offline simulation only. It does not inspect document contents or use AI."""
@@ -23,7 +25,7 @@ class MockClassifierAgent:
         return {
             "document_type": kind,
             "confidence": 0.35,
-            "reason": "MOCK MODE: filename heuristic only; verify the document manually.",
+            "reason": say("CLASSIFIER_MOCK_MODE", "MOCK MODE: filename heuristic only; verify the document manually."),
             "ai_parse_status": "mock",
             "mode": "mock",
         }
@@ -39,7 +41,7 @@ class MockScannerAgent:
         if kind not in self.EXTRACTABLE:
             return {
                 "status": "skipped",
-                "reason": f"MOCK MODE: extraction skipped for {kind}.",
+                "reason": say("SCANNER_MOCK_SKIPPED", "MOCK MODE: extraction skipped for {kind}.", kind=kind),
                 "raw_job": {},
                 "converted": {
                     "classification_extraction": [],
@@ -49,7 +51,7 @@ class MockScannerAgent:
             }
         return {
             "status": "completed",
-            "reason": "MOCK MODE: extraction adapter exercised, no values fabricated.",
+            "reason": say("SCANNER_MOCK_DONE", "MOCK MODE: extraction adapter exercised, no values fabricated."),
             "raw_job": {"id": None, "status": "MOCK"},
             "converted": {
                 "classification_extraction": [],

@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .config import APP_ENV, DB_PATH, LEASE_SECONDS, MAX_WORK_ATTEMPTS, SERVICE_API_KEY
 from .db import connect, dumps, init_db, loads, now, transaction
+from .messages import say
 from .review_checks import review_exceptions
 from .schemas import (
     Actor,
@@ -315,7 +316,7 @@ async def upload_invoice(
                     "duplicate": True,
                     "duplicate_type": "EXACT_FILE",
                     "document_ref": existing["document_ref"],
-                    "message": "Existing case returned; no second work item created.",
+                    "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
                 }
 
             os.replace(temp_path, final_path)
@@ -382,7 +383,7 @@ async def upload_invoice(
             "file_name": filename,
             "size_bytes": size,
             "sha256": sha,
-            "message": "PDF stored and case/work item registered.",
+            "message": say("CORE_UPLOAD_REGISTERED", "PDF stored and case/work item registered."),
         }
     except HTTPException:
         if final_path:
@@ -422,7 +423,7 @@ def register_upload(req: RegisterUpload):
                 "status": existing["status"],
                 "duplicate": True,
                 "duplicate_type": "EXACT_FILE",
-                "message": "Existing case returned; no second work item created.",
+                "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
             }
         c.execute(
             "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
@@ -653,16 +654,16 @@ def route_case(
     next_status = "NEEDS_REVIEW" if blocking else "READY_FOR_APPROVAL"
     full_match = (validation.get("source_verdict") or {}).get("status") == "MATCH"
     if duplicate:
-        reason = "Potential duplicate invoice; compare with matched case."
+        reason = say("CORE_POTENTIAL_DUPLICATE", "Potential duplicate invoice; compare with matched case.")
     # A full-match verdict says "approve right away"; it must not be shown when AP Core's own checks block.
     elif summary and not (blocking and full_match):
         reason = summary
     elif exceptions:
-        reason = "Payment blocked · " + "; ".join(exceptions)
+        reason = say("CORE_PAYMENT_BLOCKED", "Payment blocked · {reasons}", reasons="; ".join(exceptions))
     elif blocking:
-        reason = "Required fields or validations need human review."
+        reason = say("CORE_REVIEW_NEEDED", "Required fields or validations need human review.")
     else:
-        reason = "Required fields present; awaiting independent approval."
+        reason = say("CORE_AWAITING_APPROVAL", "Required fields present; awaiting independent approval.")
     # Agent checks (e.g. VERIFIER's PO match) are kept; the duplicate check is AP Core's own.
     merged_validation = {
         **validation,
@@ -701,9 +702,9 @@ def route_case(
             "REQUIRED_FIELDS_PRESENT",
             "FAIL" if missing else "PASS",
             (
-                f"Missing fields: {', '.join(missing)}"
+                say("CORE_MISSING_FIELDS", "Missing fields: {fields}", fields=", ".join(missing))
                 if missing
-                else "All required invoice fields are present."
+                else say("CORE_REQUIRED_PRESENT", "All required invoice fields are present.")
             ),
             dumps({"missing_fields": missing}),
             stamp,
@@ -1075,7 +1076,8 @@ def complete_work(work_item_id: str, req: WorkCompletion):
             c.execute(
                 "UPDATE cases SET status='PROCESSING_ERROR',review_reason=?,updated_at=?,version=version+1 WHERE id=? AND status='PROCESSING'",
                 (
-                    "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF.",
+                    say("CORE_PROCESSING_FAILED",
+                        "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF."),
                     stamp,
                     row["case_id"],
                 ),
@@ -1161,7 +1163,7 @@ def correct_fields(
                 "STATE_TRANSITION",
                 "SYSTEM_ACTION",
                 "ap-core",
-                "Reopened for review after correction.",
+                say("CORE_REOPENED", "Reopened for review after correction."),
                 {"from": row["status"], "to": "NEEDS_REVIEW"},
             )
         # A person checked the fields against the document, so earlier agent flags no longer apply; AP Core's own rules run again.
@@ -1225,7 +1227,7 @@ def processor_action(
             target, event_type, reason = (
                 "READY_FOR_APPROVAL",
                 "PROCESSOR_REVIEWED",
-                "Reviewed by processor; awaiting independent approval.",
+                say("CORE_REVIEWED", "Reviewed by processor; awaiting independent approval."),
             )
         elif action == "flag":
             if len(req.comment.strip()) < 3:
@@ -1278,7 +1280,7 @@ def processor_action(
             target, event_type, reason = (
                 "RECEIVED",
                 "EXTRACTION_REQUEUED",
-                "Processor requested a new extraction and validation run.",
+                say("CORE_REEXTRACTION", "Processor requested a new extraction and validation run."),
             )
         # Processor review also participates in separation of duties.
         c.execute(
@@ -1357,7 +1359,7 @@ def decide(
                 },
             )
         reason = (
-            "Approved. SAP posting is not enabled in this AP Core build."
+            say("CORE_APPROVED_NO_POSTING", "Approved. SAP posting is not enabled in this AP Core build.")
             if target == "APPROVED"
             else comment
         )
