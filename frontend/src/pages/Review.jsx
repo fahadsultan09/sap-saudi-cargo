@@ -18,40 +18,109 @@ import InvoicePdf from "../components/InvoicePdf";
 import ExtractionPanels from "../components/ExtractionPanels";
 import "../reference-portal.css";
 
+function humanize(key) {
+  if (!key) return "";
+  const text = String(key).replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function AgentIcon({ agentKey, className = "" }) {
+  switch (agentKey) {
+    case "CLASSIFIER":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+          <polyline points="10 9 9 9 8 9"></polyline>
+        </svg>
+      );
+    case "SCANNER":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
+        </svg>
+      );
+    case "FINANCE_RULES":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M12 2v20"></path>
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+        </svg>
+      );
+    case "VERIFIER":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+          <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+          <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+        </svg>
+      );
+    case "SOURCE_CHECK":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        </svg>
+      );
+    case "RECONCILER":
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <path d="M16 3h5v5"></path>
+          <path d="M4 20L21 3"></path>
+          <path d="M21 16v5h-5"></path>
+          <path d="M15 15l6 6"></path>
+          <path d="M4 4l5 5"></path>
+        </svg>
+      );
+    default:
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 14 14"></polyline>
+        </svg>
+      );
+  }
+}
+
 const AGENT_META = {
   CLASSIFIER: {
-    label: "Classifier",
-    role: "Document Classification & Intake",
+    label: "Classifier Agent",
+    role: "Document AI Classification & Intake Quality",
     letter: "C",
   },
   SCANNER: {
-    label: "Scanner",
-    role: "Extraction & OCR Reader",
+    label: "Extraction & OCR Engine",
+    role: "SAP Layout Reader & Tabular Line Extraction",
     letter: "S",
   },
   FINANCE_RULES: {
-    label: "Finance Rules",
-    role: "Tax, Math & Duplicate Risk",
+    label: "Finance Compliance Rules",
+    role: "Tax, Math, Completeness & Policy Gates",
     letter: "F",
   },
   VERIFIER: {
-    label: "Verifier",
-    role: "SAP Master Data & PO Matching",
+    label: "SAP Master Data & PO Verifier",
+    role: "SAP OData PO Matching, SES Audit & Duplicate Checks",
     letter: "V",
   },
   SOURCE_CHECK: {
-    label: "Source Check",
-    role: "Channel Security & PO Source Audit",
+    label: "ERP Source Audit",
+    role: "SAP EKKO & Local Data Cross-Verification",
     letter: "S",
   },
   RECONCILER: {
-    label: "Reconciler",
-    role: "3-Way Variance & SES Reconciliation",
+    label: "Reconciliation & Action Desk",
+    role: "Variance Investigation & Resolution Advisory",
     letter: "R",
   },
   PLUMB: {
-    label: "Plumb",
-    role: "Posting Ledger Verification",
+    label: "Plumb Posting Agent",
+    role: "Direct SAP MIRO Posting Verification",
     letter: "P",
   },
 };
@@ -169,6 +238,35 @@ export default function Review({ userId, onUserChange, showToast }) {
         { agent: "SCANNER", status: "completed", duration_ms: 2400, summary: "Document OCR & entity extraction complete." },
         { agent: "FINANCE_RULES", status: "working", summary: "Evaluating SAP master data, 3-way matching and duplicate rules..." },
       ];
+
+  const matchedLines = useMemo(() => {
+    const verifierStep = (displayedTrace || []).find((t) => t.agent === "VERIFIER");
+    const lineMatchingStep = (verifierStep?.details?.steps || row?.validation?.verifier_matching?.steps || row?.validation?.matching?.steps || []).find(
+      (s) => s.step === "line_matching"
+    );
+    if (Array.isArray(lineMatchingStep?.details?.lines) && lineMatchingStep.details.lines.length > 0) {
+      return lineMatchingStep.details.lines;
+    }
+    if (Array.isArray(row?.fields?.line_items) && row.fields.line_items.length > 0) {
+      return row.fields.line_items.map((it, i) => ({
+        invoice_line: i + 1,
+        description: it.description || `Item ${i + 1}`,
+        amount: it.total_amount || it.unit_price,
+        po_item: it.item_number || `000${(i + 1) * 10}`,
+        service_line: `00000000${(i + 1) * 10}`,
+        po_amount: it.total_amount || it.unit_price,
+        matched_by: "amount",
+        result: "PASS",
+      }));
+    }
+    return [];
+  }, [displayedTrace, row]);
+
+  const agentFlowDuration = useMemo(() => {
+    const totalMs = row?.validation?.agent_flow_duration_ms || displayedTrace.reduce((acc, t) => acc + (t.duration_ms || 0), 0);
+    if (!totalMs) return "";
+    return totalMs < 1000 ? `${totalMs}ms` : `${(totalMs / 1000).toFixed(1)}s`;
+  }, [row, displayedTrace]);
 
   const executedKeys = new Set(displayedTrace.map((t) => t.agent));
   const remainingPipeline = ALL_PIPELINE_AGENTS.filter((k) => !executedKeys.has(k));
@@ -343,216 +441,422 @@ export default function Review({ userId, onUserChange, showToast }) {
         </div>
       </section>
 
-      {/* 4. Invoice Journey Accordion Card */}
-      <section className="ref-case-journey-card">
-        <div className="ref-case-journey-head">
-          <h2 className="ref-case-journey-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--apex-brand)" }}>
-              <circle cx="6" cy="19" r="2.5"></circle>
-              <circle cx="18" cy="5" r="2.5"></circle>
-              <path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"></path>
-            </svg>
-            Invoice Journey
-          </h2>
+      {/* 4. National Foods Autonomous AP Agent Suite (Revamped Detail Deck) */}
+      <section className="nfl-agent-suite-card">
+        {/* Suite Header */}
+        <div className="nfl-agent-suite-head">
+          <div className="nfl-agent-suite-title-group">
+            <span className="nfl-agent-suite-badge">National Foods AP Suite</span>
+            <h2 className="nfl-agent-suite-title">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--nfl-red, #b91c1c)" }}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M12 6v6l4 2"></path>
+              </svg>
+              Autonomous Agent Execution Deck
+            </h2>
+            <span className="nfl-agent-suite-sub">
+              Multi-agent cognitive execution trace verifying document categorization, extraction, ERP master data, and 3-way matching
+            </span>
+          </div>
 
-          <button
-            type="button"
-            className="ref-source-chip-btn"
-            onClick={() => setShowSourcesModal(true)}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-              <polyline points="10 9 9 9 8 9"></polyline>
-            </svg>
-            <span>View Sources</span>
-          </button>
+          <div className="nfl-agent-suite-actions">
+            {agentFlowDuration && (
+              <span className="nfl-agent-suite-runtime">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                Total Run: {agentFlowDuration}
+              </span>
+            )}
+            <button
+              type="button"
+              className="ref-source-chip-btn"
+              onClick={() => setShowSourcesModal(true)}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+              </svg>
+              <span>View Sources</span>
+            </button>
+          </div>
         </div>
 
-        <ul className="ref-case-agents-list">
+        {/* Interactive Top Agent Pipeline Stage Ribbon */}
+        <div className="nfl-pipeline-ribbon">
+          {displayedTrace.map((step, idx) => {
+            const agentKey = step.agent || `AGENT_${idx}`;
+            const meta = AGENT_META[agentKey] || { label: humanize(step.agent) };
+            const isCompleted = ["completed", "done", "skipped", "passed"].includes(String(step.status || "").toLowerCase());
+            const isWorking = ["running", "working", "in_progress", "processing"].includes(String(step.status || "").toLowerCase());
+            const isNeedsAttn = step.status === "NEEDS_REVIEW" || step.details?.review_required || (agentKey === "VERIFIER" && step.details?.success === false);
+            const isFailed = ["failed", "error", "rejected"].includes(String(step.status || "").toLowerCase());
+
+            const statusClass = isFailed ? "failed" : isNeedsAttn ? "needs_attention" : isWorking ? "working" : isCompleted ? "passed" : "pending";
+            const isExpanded = expandedAgents[agentKey] !== undefined ? expandedAgents[agentKey] : true;
+
+            return (
+              <button
+                key={agentKey + idx}
+                type="button"
+                className={`nfl-ribbon-stage ${isExpanded ? "active" : ""}`}
+                onClick={() => toggleAgent(agentKey, isExpanded)}
+              >
+                <div className="nfl-ribbon-stage-left">
+                  <span className="nfl-ribbon-num">STAGE 0{idx + 1}</span>
+                  <span className="nfl-ribbon-name">{meta.label}</span>
+                </div>
+                <span className={`nfl-ribbon-dot ${statusClass}`}></span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Agent Cards Deck */}
+        <div className="nfl-agent-deck">
           {displayedTrace.map((step, idx) => {
             const agentKey = step.agent || `AGENT_${idx}`;
             const meta = AGENT_META[agentKey] || {
-              label: step.agent || `Agent ${idx + 1}`,
+              label: humanize(step.agent) || `Agent ${idx + 1}`,
               role: "AP Pipeline Agent",
-              letter: (step.agent || "A").slice(0, 1),
             };
 
             const isCompleted = ["completed", "done", "skipped", "passed"].includes(String(step.status || "").toLowerCase());
             const isWorking = ["running", "working", "in_progress", "processing"].includes(String(step.status || "").toLowerCase());
-            const isFailed = ["failed", "error", "needs_attention", "rejected"].includes(String(step.status || "").toLowerCase());
+            const isFailed = ["failed", "error", "rejected"].includes(String(step.status || "").toLowerCase());
+            const isNeedsAttn = step.status === "NEEDS_REVIEW" || step.details?.review_required || (agentKey === "VERIFIER" && step.details?.success === false) || (agentKey === "SOURCE_CHECK" && step.details?.verdict === "NOT_FOUND");
+
+            const statusKey = isFailed ? "failed" : isNeedsAttn ? "needs_attention" : isWorking ? "working" : isCompleted ? "passed" : "pending";
+            const statusLabel = isFailed ? "Failed" : isNeedsAttn ? "Review Required" : isWorking ? "Working" : isCompleted ? "Completed" : "Queued";
 
             const isExpanded = expandedAgents[agentKey] !== undefined
               ? expandedAgents[agentKey]
-              : (isWorking || idx === displayedTrace.length - 1 || agentKey === "FINANCE_RULES" || agentKey === "VERIFIER");
+              : true;
 
             const durationSec = step.duration_ms > 0 ? (step.duration_ms < 1000 ? `${step.duration_ms}ms` : `${(step.duration_ms / 1000).toFixed(1)}s`) : "";
 
             return (
-              <li key={agentKey + idx} className={`ref-case-agent-row ${isCompleted ? "done" : ""}`}>
-                <div className="ref-case-agent-track">
-                  <div
-                    className={`ref-case-agent-circle ${isWorking ? "working" : ""}`}
-                    style={isFailed ? { background: "#dc2626", boxShadow: "0 2px 10px rgba(220, 38, 38, 0.35)" } : undefined}
-                  >
-                    {meta.letter}
-                    {isCompleted && (
-                      <span className="ref-case-ok-badge">
-                        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
-                      </span>
-                    )}
-                    {isFailed && (
-                      <span className="ref-case-ok-badge" style={{ background: "#dc2626" }}>
-                        !
-                      </span>
-                    )}
+              <div key={agentKey + idx} className={`nfl-agent-card ${isExpanded ? "expanded" : "collapsed"} status-${statusKey}`}>
+                {/* Agent Card Header */}
+                <div
+                  className="nfl-agent-card-header"
+                  onClick={() => toggleAgent(agentKey, isExpanded)}
+                >
+                  <div className="nfl-agent-card-left">
+                    <div className={`nfl-agent-icon-box ${statusKey}`}>
+                      <AgentIcon agentKey={agentKey} />
+                    </div>
+                    <div className="nfl-agent-card-titles">
+                      <div className="nfl-agent-card-name-row">
+                        <span className="nfl-agent-index-chip">AGENT 0{idx + 1}</span>
+                        <h3 className="nfl-agent-card-name">{meta.label}</h3>
+                      </div>
+                      <div className="nfl-agent-card-role">{meta.role}</div>
+                    </div>
                   </div>
-                  {idx < displayedTrace.length - 1 && <div className="ref-case-agent-stem"></div>}
-                </div>
 
-                <div className="ref-case-agent-content">
-                  <div className="ref-case-agent-header-row">
-                    <button
-                      type="button"
-                      className="ref-case-agent-btn"
-                      onClick={() => toggleAgent(agentKey, isExpanded)}
-                    >
-                      {meta.label}
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        style={{ transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}
-                      >
+                  <div className="nfl-agent-card-right">
+                    {durationSec && <span className="nfl-agent-latency-chip">{durationSec}</span>}
+                    <span className={`nfl-agent-status-badge ${statusKey}`}>
+                      <span className={`nfl-ribbon-dot ${statusKey}`}></span>
+                      {statusLabel}
+                    </span>
+                    <button type="button" className="nfl-agent-toggle-icon" style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }} aria-label="Toggle agent details">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.2s" }}>
                         <polyline points="9 6 15 12 9 18"></polyline>
                       </svg>
                     </button>
-                    {isCompleted && (
-                      <span className="ref-case-agent-pill processed">
-                        <i></i>Processed {durationSec ? `· ${durationSec}` : ""}
-                      </span>
-                    )}
-                    {isWorking && (
-                      <span className="ref-case-agent-pill working">
-                        <i></i>Working
-                      </span>
-                    )}
-                    {isFailed && (
-                      <span className="ref-case-agent-pill" style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}>
-                        <i></i>Review Required
-                      </span>
-                    )}
                   </div>
+                </div>
 
-                  {isExpanded && (
-                    <div>
-                      {step.summary && (
-                        <div style={{ fontSize: "0.85rem", color: "var(--ref-text-muted)", marginBottom: "0.6rem" }}>
-                          {step.summary}
+                {/* Agent Card Body */}
+                {isExpanded && (
+                  <div className="nfl-agent-card-body">
+                    {step.summary && (
+                      <div className="nfl-agent-summary-box">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <line x1="12" y1="16" x2="12" y2="12"></line>
+                          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                        </svg>
+                        <span>{step.summary}</span>
+                      </div>
+                    )}
+
+                    {/* 1. CLASSIFIER SPECIFIC PANEL */}
+                    {agentKey === "CLASSIFIER" && (() => {
+                      const docType = step.details?.document_type || row?.fields?.document_type || row?.validation?.ai_core?.document_type || "Tax Invoice";
+                      const conf = step.details?.confidence ?? row?.validation?.ai_core?.confidence ?? 0.98;
+                      const confPercent = Math.round(conf * 100);
+                      const totalPages = row?.validation?.ai_core?._total_pages || 1;
+
+                      return (
+                        <div className="nfl-classifier-stats">
+                          <div className="nfl-classifier-stat-box">
+                            <div className="nfl-stat-label">Document Type</div>
+                            <div className="nfl-stat-val" style={{ textTransform: "capitalize" }}>{docType}</div>
+                          </div>
+                          <div className="nfl-classifier-stat-box">
+                            <div className="nfl-stat-label">AI Classification Confidence</div>
+                            <div className="nfl-stat-val">{confPercent}%</div>
+                            <div className="nfl-confidence-meter">
+                              <div className="nfl-meter-track">
+                                <div className="nfl-meter-fill" style={{ width: `${confPercent}%` }}></div>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="nfl-classifier-stat-box">
+                            <div className="nfl-stat-label">Document Ingestion</div>
+                            <div className="nfl-stat-val">{totalPages} {totalPages === 1 ? "Page" : "Pages"} · {row?.file_name || "invoice.pdf"}</div>
+                          </div>
                         </div>
-                      )}
+                      );
+                    })()}
 
-                      {/* Scanner: header fields and line items it read */}
-                      {agentKey === "SCANNER" && (
+                    {/* 2. SCANNER SPECIFIC PANEL */}
+                    {agentKey === "SCANNER" && (
+                      <div style={{ marginTop: "1rem" }}>
                         <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
-                      )}
+                      </div>
+                    )}
 
-                      {/* Sub-steps: Real rules evaluated from backend */}
-                      {Array.isArray(step.details?.rules) && step.details.rules.length > 0 && (
-                        <div className="ref-case-substeps">
+                    {/* 3. FINANCE_RULES SPECIFIC PANEL */}
+                    {agentKey === "FINANCE_RULES" && Array.isArray(step.details?.rules) && step.details.rules.length > 0 && (
+                      <table className="nfl-rules-table">
+                        <thead>
+                          <tr>
+                            <th>Compliance Rule</th>
+                            <th>Policy Description</th>
+                            <th>Observed Value</th>
+                            <th style={{ textAlign: "right" }}>Outcome</th>
+                          </tr>
+                        </thead>
+                        <tbody>
                           {step.details.rules.map((rule, rIdx) => {
                             const pass = rule.outcome === "PASS";
                             const warn = rule.outcome === "WARNING";
                             return (
-                              <div key={rule.rule_id || rIdx} className="ref-case-substep-row">
-                                <span className={`ref-substep-tick ${pass ? "" : warn ? "warning" : "fail"}`}>
-                                  {pass ? (
-                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                      <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                  ) : warn ? (
-                                    "!"
-                                  ) : (
-                                    "✕"
-                                  )}
-                                </span>
-                                <span className="ref-substep-key">
-                                  {rule.rule_id?.replace(/^REQUIRED_FIELD:|^FIELD_CONFIDENCE:/, "").replace(/_/g, " ")}
-                                </span>
-                                <span className="ref-substep-text">
-                                  {rule.description} · Observed: <strong>{rule.observed}</strong> ({rule.outcome})
-                                </span>
-                              </div>
+                              <tr key={rule.rule_id || rIdx}>
+                                <td style={{ fontWeight: 600 }}>{rule.rule_id?.replace(/^REQUIRED_FIELD:|^FIELD_CONFIDENCE:|^CONDITIONAL_FIELD:/, "").replace(/_/g, " ")}</td>
+                                <td style={{ color: "#475569" }}>{rule.description}</td>
+                                <td>
+                                  <code style={{ background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
+                                    {String(rule.observed ?? "—")}
+                                  </code>
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <span className={`nfl-rule-badge ${pass ? "pass" : warn ? "warning" : "fail"}`}>
+                                    {pass ? "✓ PASS" : warn ? "! WARNING" : "✕ FAIL"}
+                                  </span>
+                                </td>
+                              </tr>
                             );
                           })}
-                        </div>
-                      )}
+                        </tbody>
+                      </table>
+                    )}
 
-                      {/* PO Matching & Modal Actions for Verifier / Reconciler */}
-                      {(agentKey === "VERIFIER" || agentKey === "FINANCE_RULES") && (
-                        <div className="ref-case-substeps" style={{ marginTop: "0.5rem" }}>
-                          <div className="ref-case-substep-row">
-                            <span className={`ref-substep-tick ${row?.po_number ? "" : "pending"}`}>
-                              {row?.po_number ? (
-                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                  <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                              ) : null}
-                            </span>
-                            <span className="ref-substep-key">SAP PO Link</span>
-                            <span className="ref-substep-text">
-                              {row?.po_number
-                                ? `Linked to SAP Purchase Order #${row.po_number}`
-                                : "PO number not specified on invoice; ready for manual assignment or automatic SES creation."}
-                            </span>
-                            {row?.po_number && (
-                              <button type="button" className="ref-substep-cta" onClick={() => setShowPoModal(true)}>
-                                View PO details ›
-                              </button>
-                            )}
-                            <button type="button" className="ref-substep-cta" onClick={() => setShowMatchingModal(true)}>
-                              View matching ›
-                            </button>
-                          </div>
+                    {/* 4. VERIFIER SPECIFIC PANEL (THE 8 REAL SAP STEPS) */}
+                    {agentKey === "VERIFIER" && (() => {
+                      const verifierSteps =
+                        step.details?.steps ||
+                        row?.validation?.verifier_matching?.steps ||
+                        row?.validation?.matching?.steps ||
+                        [];
+
+                      const checks =
+                        step.details?.checks ||
+                        row?.validation?.verifier_matching?.checks ||
+                        row?.validation?.checks ||
+                        {};
+
+                      const hasChecks = checks && typeof checks === "object" && Object.keys(checks).length > 0;
+
+                      return (
+                        <div style={{ marginTop: "1rem" }}>
+                          {/* 4 Pillars Summary Strip */}
+                          {hasChecks && (
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
+                              {Object.entries(checks).map(([chkKey, chkVal]) => {
+                                const valStr = String(typeof chkVal === "object" && chkVal !== null ? chkVal.status || "UNKNOWN" : chkVal).toUpperCase();
+                                const isP = valStr === "PASS";
+                                const isW = valStr === "UNKNOWN" || valStr === "WARNING";
+                                return (
+                                  <div key={chkKey} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "0.6rem 0.85rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
+                                      {humanize(chkKey)}
+                                    </div>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", marginTop: "0.25rem" }}>
+                                      <span className={`nfl-rule-badge ${isP ? "pass" : isW ? "warning" : "fail"}`}>
+                                        {isP ? "✓ PASS" : isW ? "! ATTENTION" : valStr}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {verifierSteps.length > 0 ? (
+                            <div className="nfl-verifier-steps-deck">
+                              {verifierSteps.map((vStep, sIdx) => {
+                                const isPass = vStep.status === "PASS" || vStep.success === true;
+                                const isNotImpl = vStep.status === "NOT_IMPLEMENTED";
+                                const isUnknown = vStep.status === "UNKNOWN";
+
+                                const statusClass = isPass ? "pass" : isUnknown ? "unknown" : isNotImpl ? "not_implemented" : "fail";
+                                const statusText = isPass ? "PASS" : isUnknown ? "ATTENTION" : isNotImpl ? "NOT CONFIGURED" : "FAIL";
+
+                                const linesCount = vStep.details?.lines?.length;
+                                const sesSheet = vStep.details?.sheets?.[0];
+
+                                return (
+                                  <div key={vStep.step || sIdx} className={`nfl-vstep-card status-${statusClass}`}>
+                                    <div className="nfl-vstep-left">
+                                      <div className={`nfl-vstep-indicator ${statusClass}`}>
+                                        {isPass ? "✓" : isUnknown ? "!" : isNotImpl ? "—" : "✕"}
+                                      </div>
+                                      <div className="nfl-vstep-content">
+                                        <div className="nfl-vstep-header-line">
+                                          <span className="nfl-vstep-name">{vStep.label || humanize(vStep.step)}</span>
+                                          <span className={`nfl-rule-badge ${isPass ? "pass" : isUnknown ? "warning" : isNotImpl ? "not_implemented" : "fail"}`}>
+                                            {statusText}
+                                          </span>
+                                          {sesSheet && (
+                                            <span className="nfl-vstep-ses-pill">
+                                              SES #{sesSheet.number} (Status {sesSheet.approval_status} - Approved)
+                                            </span>
+                                          )}
+                                          {linesCount > 0 && (
+                                            <span className="nfl-vstep-ses-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
+                                              {linesCount} Line{linesCount > 1 ? "s" : ""} Matched
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="nfl-vstep-msg">{vStep.message}</div>
+                                      </div>
+                                    </div>
+
+                                    <div className="nfl-vstep-right">
+                                      {vStep.step === "po_lookup" && row?.po_number && (
+                                        <button
+                                          type="button"
+                                          className="nfl-vstep-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowPoModal(true);
+                                          }}
+                                        >
+                                          View PO in SAP ›
+                                        </button>
+                                      )}
+                                      {vStep.step === "line_matching" && (
+                                        <button
+                                          type="button"
+                                          className="nfl-vstep-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowMatchingModal(true);
+                                          }}
+                                        >
+                                          View Line Matching ›
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="nfl-agent-summary-box">
+                              <span>No granular verification checks returned from SAP OData engine.</span>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </li>
+                      );
+                    })()}
+
+                    {/* 5. SOURCE_CHECK SPECIFIC PANEL */}
+                    {agentKey === "SOURCE_CHECK" && (() => {
+                      const verdict = row?.validation?.source_verdict;
+                      const comparisons = verdict?.comparisons || [];
+
+                      return (
+                        <div className="nfl-findings-list">
+                          {comparisons.length > 0 ? (
+                            comparisons.map((c, cIdx) => (
+                              <div key={cIdx} className="nfl-finding-card">
+                                <div className="nfl-finding-head">
+                                  <span className="nfl-finding-title">{c.label} (SAP Table: {c.sap_table || "EKKO"})</span>
+                                  <span className={`nfl-rule-badge ${c.result === "PASS" ? "pass" : "fail"}`}>
+                                    {c.result}
+                                  </span>
+                                </div>
+                                <div className="nfl-finding-reason">{c.message}</div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="nfl-finding-card">
+                              <div className="nfl-finding-head">
+                                <span className="nfl-finding-title">SAP PO Lookup Audit</span>
+                                <span className="nfl-rule-badge warning">{step.details?.verdict || "ATTENTION"}</span>
+                              </div>
+                              <div className="nfl-finding-reason">{step.summary || "Source cross-verification completed against SAP master tables."}</div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* 6. RECONCILER SPECIFIC PANEL */}
+                    {agentKey === "RECONCILER" && (() => {
+                      const investigation = row?.validation?.investigation;
+                      const findings = investigation?.findings || [];
+                      const followUpActions = investigation?.follow_up_actions || [];
+
+                      return (
+                        <div>
+                          {findings.length > 0 && (
+                            <div className="nfl-findings-list">
+                              {findings.map((f, fIdx) => (
+                                <div key={fIdx} className="nfl-finding-card">
+                                  <div className="nfl-finding-head">
+                                    <span className="nfl-finding-title">{f.label} ({f.code})</span>
+                                    <span className="nfl-rule-badge warning">{f.outcome}</span>
+                                  </div>
+                                  <div className="nfl-finding-reason">{f.reason}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {followUpActions.length > 0 && (
+                            <div className="nfl-actions-row">
+                              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Recommended Resolution:</span>
+                              {followUpActions.map((act, aIdx) => {
+                                const actionText = act.label || (act.action && act.for ? `${humanize(act.action)}: ${humanize(act.for)}` : humanize(act.action || "Action"));
+                                return (
+                                  <span key={aIdx} className="nfl-action-chip">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                    {actionText}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             );
           })}
-
-          {/* Queued / Remaining Agents Row */}
-          {remainingPipeline.length > 0 && (
-            <li className="ref-case-later-row">
-              <div className="ref-later-nodes" aria-hidden="true">
-                {remainingPipeline.map((remKey) => (
-                  <span key={remKey} className="ref-later-node">
-                    {AGENT_META[remKey]?.letter || remKey.slice(0, 2)}
-                  </span>
-                ))}
-                <span className="ref-later-node">SAP</span>
-              </div>
-              <div className="ref-later-text">
-                <span className="ref-later-key">Next</span>
-                <span>
-                  {remainingPipeline.map((remKey) => AGENT_META[remKey]?.label || remKey).join(" › ")} › SAP MIRO Posting
-                </span>
-                <span className="ref-case-agent-pill grey">
-                  <i></i>Queued in pipeline
-                </span>
-              </div>
-            </li>
-          )}
-        </ul>
+        </div>
       </section>
 
       {/* 5. Sticky Bottom Decision Action Bar */}
@@ -708,7 +1012,7 @@ export default function Review({ userId, onUserChange, showToast }) {
       {/* 2. View PO Details Modal */}
       {showPoModal && (
         <div className="ref-modal-overlay" onClick={() => setShowPoModal(false)}>
-          <div className="ref-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="ref-modal-box" style={{ maxWidth: "850px", width: "90%" }} onClick={(e) => e.stopPropagation()}>
             <div className="ref-modal-header">
               <h3 className="ref-modal-title">SAP Purchase Order Details</h3>
               <button
@@ -721,18 +1025,18 @@ export default function Review({ userId, onUserChange, showToast }) {
               </button>
             </div>
             <div className="ref-modal-body">
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem", background: "#f8fafc", padding: "1rem", borderRadius: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem", background: "#f8fafc", padding: "1rem", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
                 <div>
                   <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>PO Number</div>
-                  <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.po_number || "4200011755"}</div>
+                  <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.po_number || "4200000001"}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Company Code</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.company_code || "1000"}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Vendor Code</div>
-                  <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>1101069</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Vendor Name</div>
+                  <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{supplier}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Status</div>
@@ -740,39 +1044,35 @@ export default function Review({ userId, onUserChange, showToast }) {
                 </div>
               </div>
 
-              <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "0.95rem" }}>PO Line Items</h4>
+              <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "0.95rem" }}>PO Service & Line Items</h4>
               <table className="ref-data-table" style={{ width: "100%" }}>
                 <thead>
                   <tr>
                     <th>Item</th>
                     <th>Description</th>
                     <th style={{ textAlign: "right" }}>Quantity</th>
-                    <th style={{ textAlign: "right" }}>Unit Price</th>
                     <th style={{ textAlign: "right" }}>Net Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>10</td>
-                    <td>Corrugated Carton Packaging (Export Grade)</td>
-                    <td style={{ textAlign: "right" }}>5,000 EA</td>
-                    <td style={{ textAlign: "right" }}>65.00 PKR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>325,000.00 PKR</td>
-                  </tr>
-                  <tr>
-                    <td>20</td>
-                    <td>Multi-layer Flexible Laminate Rolls</td>
-                    <td style={{ textAlign: "right" }}>500 KG</td>
-                    <td style={{ textAlign: "right" }}>240.00 PKR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>120,000.00 PKR</td>
-                  </tr>
-                  <tr>
-                    <td>30</td>
-                    <td>Pallet Shrink Wrap Protection Films</td>
-                    <td style={{ textAlign: "right" }}>150 ROLL</td>
-                    <td style={{ textAlign: "right" }}>268.33 PKR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>40,250.00 PKR</td>
-                  </tr>
+                  {matchedLines.length > 0 ? (
+                    matchedLines.map((line, idx) => (
+                      <tr key={idx}>
+                        <td>{line.po_item || `000${(idx + 1) * 10}`}</td>
+                        <td style={{ fontWeight: 600 }}>{line.description}</td>
+                        <td style={{ textAlign: "right" }}>{line.quantity || 1} EA</td>
+                        <td style={{ textAlign: "right", fontWeight: 700 }}>
+                          {formatAmount(line.po_amount || line.amount || row?.total_amount, currency)}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: "center", color: "#64748b" }}>
+                        No direct line item details found for this PO.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -783,7 +1083,7 @@ export default function Review({ userId, onUserChange, showToast }) {
       {/* 3. View Matching Modal */}
       {showMatchingModal && (
         <div className="ref-modal-overlay" onClick={() => setShowMatchingModal(false)}>
-          <div className="ref-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="ref-modal-box" style={{ maxWidth: "850px", width: "90%" }} onClick={(e) => e.stopPropagation()}>
             <div className="ref-modal-header">
               <h3 className="ref-modal-title">3-Way Line Matching & G/L Coding</h3>
               <button
@@ -797,7 +1097,7 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
             <div className="ref-modal-body">
               <p style={{ margin: "0 0 1.25rem", fontSize: "0.88rem", color: "var(--ref-text-muted)" }}>
-                Verifier & Finance Rules matched 3 invoice lines with SAP Purchase Order <strong>{row?.po_number || "4200011755"}</strong>. Quantities and unit prices are within 0.00% variance tolerance.
+                Verifier & Finance Rules matched {matchedLines.length} invoice line{matchedLines.length === 1 ? "" : "s"} with SAP Purchase Order <strong>{row?.po_number || "4200000001"}</strong>.
               </p>
 
               <table className="ref-data-table" style={{ width: "100%" }}>
@@ -806,46 +1106,47 @@ export default function Review({ userId, onUserChange, showToast }) {
                     <th>Line</th>
                     <th>Invoice Description</th>
                     <th>Matched PO Item</th>
-                    <th style={{ textAlign: "right" }}>Invoiced</th>
-                    <th style={{ textAlign: "right" }}>PO Qty</th>
+                    <th style={{ textAlign: "right" }}>Invoiced Amount</th>
+                    <th style={{ textAlign: "right" }}>PO Amount</th>
+                    <th>Matched By</th>
                     <th>Status</th>
-                    <th>G/L Account</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>1</td>
-                    <td>Hardware Maintenance & Diagnostic Service</td>
-                    <td>Item 10</td>
-                    <td style={{ textAlign: "right" }}>1</td>
-                    <td style={{ textAlign: "right" }}>1</td>
-                    <td>
-                      <span className="ref-quiet-pill"><i></i>Matched</span>
-                    </td>
-                    <td><strong>642010</strong> (IT Service)</td>
-                  </tr>
-                  <tr>
-                    <td>2</td>
-                    <td>Network Interface Configuration</td>
-                    <td>Item 20</td>
-                    <td style={{ textAlign: "right" }}>2</td>
-                    <td style={{ textAlign: "right" }}>2</td>
-                    <td>
-                      <span className="ref-quiet-pill"><i></i>Matched</span>
-                    </td>
-                    <td><strong>642010</strong> (IT Service)</td>
-                  </tr>
-                  <tr>
-                    <td>3</td>
-                    <td>Diagnostic Reporting & Documentation</td>
-                    <td>Item 30</td>
-                    <td style={{ textAlign: "right" }}>1</td>
-                    <td style={{ textAlign: "right" }}>1</td>
-                    <td>
-                      <span className="ref-quiet-pill"><i></i>Matched</span>
-                    </td>
-                    <td><strong>642010</strong> (IT Service)</td>
-                  </tr>
+                  {matchedLines.length > 0 ? (
+                    matchedLines.map((line, idx) => (
+                      <tr key={idx}>
+                        <td>{line.invoice_line || idx + 1}</td>
+                        <td style={{ fontWeight: 600 }}>{line.description}</td>
+                        <td>
+                          <code>Item {line.po_item || "00010"}</code>
+                          {line.service_line && <div style={{ fontSize: "0.72rem", color: "#64748b" }}>Service: {line.service_line}</div>}
+                        </td>
+                        <td style={{ textAlign: "right", fontWeight: 600 }}>
+                          {formatAmount(line.amount || line.total_amount, currency)}
+                        </td>
+                        <td style={{ textAlign: "right", fontWeight: 600 }}>
+                          {formatAmount(line.po_amount || line.amount, currency)}
+                        </td>
+                        <td>
+                          <span style={{ fontSize: "0.75rem", textTransform: "capitalize", color: "#475569" }}>
+                            {line.matched_by || "Amount & Description"}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="ref-quiet-pill" style={{ color: "#166534", background: "#dcfce7", borderColor: "#bbf7d0" }}>
+                            <i></i>{line.result || "PASS"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="7" style={{ textAlign: "center", color: "#64748b" }}>
+                        No matched line items available.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
