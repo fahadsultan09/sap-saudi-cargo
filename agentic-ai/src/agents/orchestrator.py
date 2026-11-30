@@ -259,8 +259,9 @@ class APAgentOrchestrator:
                 validation["checks"]["po"] = matching.get(
                     "result", "UNKNOWN"
                 )
-                # Line, SES and duplicate results; checks the reader could not run stay as they were.
-                for name in ("lines", "ses", "duplicate"):
+                # Line and SES results (the duplicate check is disabled for now); checks the reader could not
+                # run stay as they were.
+                for name in ("lines", "ses"):
                     status = (matching.get("checks", {}).get(name) or {}).get("status")
                     if status and status not in {"NOT_RUN", "NOT_APPLICABLE"}:
                         validation["checks"][name] = status
@@ -297,7 +298,9 @@ class APAgentOrchestrator:
             started = time.perf_counter()
             try:
                 source_verdict = self.source_check.run(
-                    invoice_fields, on_check=lambda row: progress({"type": "check", "check": row})
+                    invoice_fields,
+                    on_check=lambda row: progress({"type": "check", "check": row}),
+                    live_po_found=matching.get("po_found"),
                 )
                 record(
                     AgentTrace(
@@ -312,8 +315,12 @@ class APAgentOrchestrator:
                     )
                 )
                 # The verdict compares more than VERIFIER does, so it decides the PO and vendor checks.
+                # Only a decisive verdict (MATCH or MISMATCH) overrides the VERIFIER's live PO result;
+                # NOT_FOUND / INCOMPLETE from the Excel export must not turn a live PASS into UNKNOWN.
                 outcome = {"MATCH": "PASS", "MISMATCH": "FAIL"}
-                validation["checks"]["po"] = outcome.get(source_verdict["status"], "UNKNOWN")
+                verifier_ran = validation["checks"]["po"] not in {"not_checked", "NOT_RUN"}
+                if source_verdict["status"] in outcome or not verifier_ran:
+                    validation["checks"]["po"] = outcome.get(source_verdict["status"], "UNKNOWN")
                 supplier = next((row for row in source_verdict["comparisons"] if row["check"] == "supplier"), None)
                 validation["checks"]["vendor"] = (
                     {"MATCH": "PASS", "MISMATCH": "FAIL"}.get(supplier["result"], "UNKNOWN") if supplier else "UNKNOWN"

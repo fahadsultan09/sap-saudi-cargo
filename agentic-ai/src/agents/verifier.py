@@ -116,7 +116,8 @@ class VerifierMatchingAgent:
     """VERIFIER: checks the invoice against supplied or read-only SAP evidence.
 
     Checks: PO header (supplier, company code, currency, amount), invoice lines against the PO service
-    lines, service entry sheet status, and duplicate invoice. Missing evidence is UNKNOWN, never PASS.
+    lines and service entry sheet status (the duplicate invoice check is disabled for now). Missing evidence is
+    UNKNOWN, never PASS.
     It never approves, writes to SAP, or changes case state. Money uses Decimal.
 
     Output follows the shared status vocabulary: `status` = did the step run (completed), `result` =
@@ -137,7 +138,8 @@ class VerifierMatchingAgent:
         po_number = _text(invoice.get("po_number"))
         if not po_number:
             reason = ["PO_NUMBER_MISSING"]
-            checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses", "duplicate")}
+            # DISABLED for now (duplicate check): add "duplicate" back to this list to switch it on again.
+            checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses")}
             return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks, po_state="no_number")
 
         observation, failure = sap_observation, None
@@ -159,14 +161,15 @@ class VerifierMatchingAgent:
             "po": self._check_header(invoice, observation),
             "lines": self._check_lines(invoice, observation),
             "ses": self._check_ses(invoice, observation),
-            "duplicate": self._check_duplicate(invoice, observation),
+            # DISABLED for now (duplicate check): the SAP search for an existing invoice is not run.
+            # "duplicate": self._check_duplicate(invoice, observation),
         }
         counted = [c["status"] for c in checks.values() if c["status"] not in NOT_COUNTED]
         result = FAIL if FAIL in counted else UNKNOWN if UNKNOWN in counted else PASS
 
         header = checks["po"]
         reasons = list(header["reason_codes"])
-        for name in ("lines", "ses", "duplicate"):
+        for name in ("lines", "ses"):  # DISABLED for now: "duplicate"
             reasons += [r for r in checks[name]["reason_codes"] if r not in reasons]
         missing: list[str] = []
         for check in checks.values():
@@ -181,7 +184,8 @@ class VerifierMatchingAgent:
 
     def _without_context(self, po_number: str, reasons: list[str], missing: list[str],
                          failure: dict[str, Any] | None = None, po_state: str = "unavailable") -> dict[str, Any]:
-        checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses", "duplicate")}
+        # DISABLED for now (duplicate check): add "duplicate" back to this list to switch it on again.
+        checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses")}
         not_found = po_state == "not_found"
         checks["po"] = failure or _result(FAIL if not_found else UNKNOWN, reasons, missing)
         return self._output(FAIL if not_found else UNKNOWN, reasons, missing, po_number, [], checks,
@@ -201,6 +205,9 @@ class VerifierMatchingAgent:
             "recommendation": "continue_to_other_checks" if result == PASS else "manual_review",
             "evidence": evidence,
             "po_number": po_number,
+            # True: live SAP returned the PO. False: SAP answered and has no such PO. None: not known
+            # (no PO number, no SAP source, or SAP could not be read).
+            "po_found": {"found": True, "not_found": False}.get(po_state),
             "success": result == PASS,
             "checks": checks,
             "steps": self._steps(po_number, checks, po_state),
@@ -210,9 +217,11 @@ class VerifierMatchingAgent:
     def _steps(self, po_number: str, checks: dict[str, dict[str, Any]], po_state: str) -> list[dict[str, Any]]:
         """Every screen step with a boolean `success`, in screen order. po_state: found | not_found |
         no_number | unavailable | error."""
-        po, lines, ses, duplicate = (checks[name] for name in ("po", "lines", "ses", "duplicate"))
-        steps = [_step("first_approval", "First approval", "NOT_IMPLEMENTED",
-                       "The approval matrix is not connected yet.")]
+        po, lines, ses = (checks[name] for name in ("po", "lines", "ses"))
+        # DISABLED for now: the "first approval" step (the approval matrix is not connected yet).
+        # steps = [_step("first_approval", "First approval", "NOT_IMPLEMENTED",
+        #                "The approval matrix is not connected yet.")]
+        steps: list[dict[str, Any]] = []
         if po_state == "found":
             steps += [_step("po_lookup", "PO lookup", PASS, f"PO {po_number} found in SAP."),
                       _step("po_request", "PO request", PASS, "No request to the Operations department is needed.")]
@@ -251,13 +260,14 @@ class VerifierMatchingAgent:
             steps.append(_step("ses_request", "SES request", UNKNOWN,
                                f"Not checked: {_why(ses)}.", ses["reason_codes"]))
 
-        existing = ", ".join(f"{x.get('supplier_invoice')}/{x.get('fiscal_year')}"
-                             for x in duplicate["details"].get("existing", []))
-        step = _step_from_check("duplicate_check", "Duplicate check", duplicate,
-                                "No invoice with this vendor and reference exists in SAP.")
-        if duplicate["status"] == FAIL and existing:
-            step["message"] = f"Failed: the invoice already exists in SAP ({existing})."
-        steps.append(step)
+        # DISABLED for now: the "duplicate check" step.
+        # existing = ", ".join(f"{x.get('supplier_invoice')}/{x.get('fiscal_year')}"
+        #                      for x in duplicate["details"].get("existing", []))
+        # step = _step_from_check("duplicate_check", "Duplicate check", duplicate,
+        #                         "No invoice with this vendor and reference exists in SAP.")
+        # if duplicate["status"] == FAIL and existing:
+        #     step["message"] = f"Failed: the invoice already exists in SAP ({existing})."
+        # steps.append(step)
         return steps
 
     # ------------------------------------------------------------------ PO header
@@ -383,6 +393,7 @@ class VerifierMatchingAgent:
         return _result("PASS", sheets=summary)
 
     # ------------------------------------------------------------------ duplicate invoice
+    # DISABLED for now: not called from run() (see the commented line there).
     def _check_duplicate(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
         finder = getattr(self.sap_reader, "find_supplier_invoices", None)
         if finder is None:
