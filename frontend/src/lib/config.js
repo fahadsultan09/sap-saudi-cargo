@@ -8,6 +8,27 @@ export const config = {
 };
 
 const STORAGE_KEY = "ap-console-user";
+const AUTH_STATUS_KEY = "ap-auth-status";
+
+export function isAuthenticated() {
+  try {
+    return localStorage.getItem(AUTH_STATUS_KEY) !== "logged_out";
+  } catch {
+    return true;
+  }
+}
+
+export function setAuthenticated(val) {
+  try {
+    if (val) {
+      localStorage.removeItem(AUTH_STATUS_KEY);
+    } else {
+      localStorage.setItem(AUTH_STATUS_KEY, "logged_out");
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 export function loadUserId() {
   try {

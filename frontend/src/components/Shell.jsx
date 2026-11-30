@@ -1,15 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { canApprove, config, saveUserId } from "../lib/config";
-import { apiJson } from "../lib/api";
+import { apiJson, signOutUrl } from "../lib/api";
 import "../reference-portal.css";
 
-export default function Shell({ userId, onUserChange, toast, session, localUser }) {
+export default function Shell({ userId, onUserChange, onSignOut, toast, session, localUser }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
   const [reviewCount, setReviewCount] = useState(5);
   const location = useLocation();
   const searchInputRef = useRef(null);
+
+  function handleSignOut() {
+    setRoleDropdownOpen(false);
+    if (onSignOut) {
+      onSignOut();
+    } else {
+      saveUserId("");
+      window.location.href = signOutUrl();
+    }
+  }
 
   useEffect(() => {
     function handleKeyDown(e) {
@@ -132,7 +142,12 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
 
             {roleDropdownOpen && (
               <div className="ref-role-popover">
-                <div className="ref-role-popover-header">Simulated Active Role</div>
+                <div className="ref-user-popover-info">
+                  <div className="ref-user-popover-name">{displayName}</div>
+                  <div className="ref-user-popover-sub">National Foods · AP Finance</div>
+                  <span className="ref-user-popover-badge">{roleLabel}</span>
+                </div>
+                <div className="ref-role-popover-header">Switch Simulated Role</div>
                 {config.users.map((u) => (
                   <button
                     key={u.id}
@@ -147,11 +162,29 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
                     {u.id === user?.id && <span>✓</span>}
                   </button>
                 ))}
+                <div className="ref-role-popover-divider"></div>
+                <button
+                  type="button"
+                  className="ref-signout-btn"
+                  onClick={handleSignOut}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                  </svg>
+                  <span>Sign Out</span>
+                </button>
               </div>
             )}
           </div>
 
-          <div className="ref-avatar" title={`Signed in as: ${displayName}`}>
+          <div
+            className="ref-avatar"
+            onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
+            style={{ cursor: "pointer" }}
+            title={`Signed in as: ${displayName} (Click for menu)`}
+          >
             {displayName.slice(0, 2).toUpperCase()}
           </div>
         </div>
@@ -194,12 +227,12 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
               </li>
             </ul>
 
-            <div className="ref-nav-group-title">INVOICES WORKLIST</div>
+            <div className="ref-nav-group-title">INVOICE MANAGEMENT</div>
             <ul className="ref-nav-list">
               <li>
                 <NavLink
                   to="/worklist"
-                  className={({ isActive }) => `ref-nav-item${isActive && (!location.search.includes('type=') || location.search.includes('type=All')) ? " active" : ""}`}
+                  className={({ isActive }) => `ref-nav-item${isActive ? " active" : ""}`}
                 >
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -208,39 +241,12 @@ export default function Shell({ userId, onUserChange, toast, session, localUser 
                     <line x1="16" y1="17" x2="8" y2="17"></line>
                     <polyline points="10 9 9 9 8 9"></polyline>
                   </svg>
-                  <span>All Invoices</span>
-                </NavLink>
-              </li>
-              <li>
-                <NavLink
-                  to="/worklist?type=Direct"
-                  className={() => `ref-nav-item${location.pathname === '/worklist' && location.search.includes('type=Direct') ? " active" : ""}`}
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                  </svg>
-                  <span>Direct Suppliers</span>
-                  <span className="ref-nav-dot-gold" title="Raw Materials & Procurement"></span>
-                </NavLink>
-              </li>
-              <li>
-                <NavLink
-                  to="/worklist?type=Intercompany"
-                  className={() => `ref-nav-item${location.pathname === '/worklist' && location.search.includes('type=Intercompany') ? " active" : ""}`}
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-                  </svg>
-                  <span>Plants & Entities</span>
-                  <span className="ref-nav-dot-purple" title="Intercompany Plants"></span>
+                  <span>Invoices Queue</span>
                 </NavLink>
               </li>
             </ul>
 
-            <div className="ref-nav-group-title">FINANCIAL AUDIT</div>
+            <div className="ref-nav-group-title">GOVERNANCE & AUDIT</div>
             <ul className="ref-nav-list">
               <li>
                 <NavLink

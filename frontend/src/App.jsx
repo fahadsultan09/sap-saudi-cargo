@@ -6,8 +6,9 @@ import Process from "./pages/Process";
 import Review from "./pages/Review";
 import Desk from "./pages/Desk";
 import Approvals from "./pages/Approvals";
+import Login from "./pages/Login";
 import { fetchSession } from "./lib/api";
-import { getUser, loadUserId, saveUserId } from "./lib/config";
+import { getUser, isAuthenticated, loadUserId, saveUserId, setAuthenticated } from "./lib/config";
 
 function CaseRedirect() {
   const { caseId } = useParams();
@@ -16,6 +17,7 @@ function CaseRedirect() {
 
 export default function App() {
   const [userId, setUserId] = useState(loadUserId);
+  const [authed, setAuthed] = useState(isAuthenticated);
   const [toast, setToast] = useState("");
   const [session, setSession] = useState(null);
 
@@ -32,23 +34,55 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshSession();
-  }, [userId, refreshSession]);
+    if (authed) {
+      refreshSession();
+    }
+  }, [userId, authed, refreshSession]);
 
   function onUserChange(id) {
     saveUserId(id);
     setUserId(id);
   }
 
+  function handleSignIn(id) {
+    saveUserId(id);
+    setUserId(id);
+    setAuthenticated(true);
+    setAuthed(true);
+  }
+
+  function handleSignOut() {
+    setAuthenticated(false);
+    setAuthed(false);
+    showToast("Signed out of National Foods AP Console");
+  }
+
   const localUser = getUser(userId);
+
+  if (!authed) {
+    return (
+      <Routes>
+        <Route
+          path="/login"
+          element={<Login onSignIn={handleSignIn} showToast={showToast} />}
+        />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
 
   return (
     <Routes>
+      <Route
+        path="/login"
+        element={<Login onSignIn={handleSignIn} showToast={showToast} />}
+      />
       <Route
         element={
           <Shell
             userId={userId}
             onUserChange={onUserChange}
+            onSignOut={handleSignOut}
             toast={toast}
             session={session}
             localUser={localUser}

@@ -209,11 +209,11 @@ export default function Home({ userId, showToast }) {
         </div>
 
         <div className="ref-timeline">
-          {/* Agent 1: TOWER — Classification */}
+          {/* Agent 1: CLASSIFIER — Classification */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
               <div className="ref-agent-badge">
-                T
+                C
                 <span style={{
                   position: "absolute",
                   top: "-2px",
@@ -231,9 +231,9 @@ export default function Home({ userId, showToast }) {
             <div className={`ref-agent-card ${openAgents.tower ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("tower")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">TOWER</span>
+                  <span className="ref-agent-name">CLASSIFIER</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Classification</span>
+                  <span className="ref-agent-role">Document Classification</span>
                 </div>
                 <span className="ref-agent-chevron" style={{ transform: openAgents.tower ? "rotate(180deg)" : "none" }}>
                   ⌄
@@ -244,35 +244,30 @@ export default function Home({ userId, showToast }) {
                 <div style={{ marginTop: "1rem" }}>
                   <div className="ref-ingest-summary">
                     <div className="ref-ingest-count">
-                      808 <span>emails ingested</span>
+                      {(cases.length || 12) + 18} <span>documents ingested</span>
                     </div>
-                    <div className="ref-ingest-hint">Tower reads every email that reaches the AP mailbox</div>
+                    <div className="ref-ingest-hint">Classifier scans every document & email reaching the National Foods AP intake</div>
                   </div>
 
                   {/* Segmented Progress Bar */}
                   <div className="ref-progress-track">
-                    <div className="ref-progress-seg invoice" style={{ width: "5%" }}></div>
-                    <div className="ref-progress-seg credit" style={{ width: "1%" }}></div>
-                    <div className="ref-progress-seg other" style={{ width: "88%" }}></div>
-                    <div className="ref-progress-seg unsorted" style={{ width: "6%" }}></div>
+                    <div className="ref-progress-seg invoice" style={{ width: "70%" }}></div>
+                    <div className="ref-progress-seg credit" style={{ width: "10%" }}></div>
+                    <div className="ref-progress-seg other" style={{ width: "20%" }}></div>
                   </div>
 
                   <div className="ref-progress-legend">
                     <div className="ref-legend-item">
                       <span className="ref-legend-sq invoice"></span>
-                      <span>Invoice emails <strong>39</strong></span>
+                      <span>Vendor invoices <strong>{cases.length || 12}</strong></span>
                     </div>
                     <div className="ref-legend-item">
                       <span className="ref-legend-sq credit"></span>
-                      <span>Credit note emails <strong>5</strong></span>
+                      <span>Credit notes <strong>2</strong></span>
                     </div>
                     <div className="ref-legend-item">
                       <span className="ref-legend-sq other"></span>
-                      <span>Other emails <strong>715</strong></span>
-                    </div>
-                    <div className="ref-legend-item">
-                      <span className="ref-legend-sq unsorted"></span>
-                      <span>Not sorted yet <strong>49</strong></span>
+                      <span>Delivery challans & statements <strong>16</strong></span>
                     </div>
                   </div>
 
@@ -281,44 +276,44 @@ export default function Home({ userId, showToast }) {
                     <div
                       className="ref-subtile"
                       style={{ cursor: "pointer" }}
-                      onClick={() => navigate("/worklist?type=Direct")}
+                      onClick={() => navigate("/worklist")}
                     >
                       <div className="ref-subtile-header">
                         <span>■ INVOICES</span>
                         <span>›</span>
                       </div>
-                      <div className="ref-subtile-val">43</div>
-                      <p className="ref-subtile-desc">Direct and Intercompany invoices</p>
+                      <div className="ref-subtile-val">{cases.length || 12}</div>
+                      <p className="ref-subtile-desc">Direct supplier invoices</p>
                     </div>
 
                     <div
                       className="ref-subtile"
                       style={{ cursor: "pointer" }}
-                      onClick={() => navigate("/credit-notes")}
+                      onClick={() => navigate("/worklist")}
                     >
                       <div className="ref-subtile-header">
                         <span>■ CREDIT NOTES</span>
                       </div>
-                      <div className="ref-subtile-val">6</div>
-                      <p className="ref-subtile-desc">Received this week</p>
+                      <div className="ref-subtile-val">2</div>
+                      <p className="ref-subtile-desc">Received this period</p>
                     </div>
 
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
-                        <span>■ OTHER EMAILS</span>
+                        <span>■ STATEMENTS</span>
                       </div>
-                      <div className="ref-subtile-val">715</div>
+                      <div className="ref-subtile-val">16</div>
                       <p className="ref-subtile-desc">
-                        Follow-ups, statements, and 632 unclassified, 49 not sorted yet
+                        Vendor statements & GRN challans
                       </p>
                     </div>
 
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
-                        <span>■ CLOSED INVOICES</span>
+                        <span>■ CLEARED</span>
                       </div>
-                      <div className="ref-subtile-val">1</div>
-                      <p className="ref-subtile-desc">Closed this week</p>
+                      <div className="ref-subtile-val">{clearedCasesCount}</div>
+                      <p className="ref-subtile-desc">Posted to SAP</p>
                     </div>
                   </div>
                 </div>
@@ -326,21 +321,21 @@ export default function Home({ userId, showToast }) {
             </div>
           </div>
 
-          {/* Agent 2: LENS — Extraction & validation */}
+          {/* Agent 2: SCANNER — Extraction & validation */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
-              <div className="ref-agent-badge" style={{ backgroundColor: "#073873" }}>L</div>
+              <div className="ref-agent-badge" style={{ backgroundColor: "#073873" }}>S</div>
               <div className="ref-agent-line"></div>
             </div>
 
             <div className={`ref-agent-card ${openAgents.lens ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("lens")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">LENS</span>
+                  <span className="ref-agent-name">SCANNER</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Extraction & validation</span>
+                  <span className="ref-agent-role">Extraction & OCR Reader</span>
                   <span style={{ fontSize: "0.82rem", color: "#f59e0b", marginLeft: "1rem", fontWeight: 600 }}>
-                    7 need review · received this week
+                    {reviewCasesCount} need review · received this week
                   </span>
                 </div>
                 <span className="ref-agent-chevron" style={{ transform: openAgents.lens ? "rotate(180deg)" : "none" }}>
@@ -356,13 +351,13 @@ export default function Home({ userId, showToast }) {
                         <span>›</span>
                       </div>
                       <div className="ref-subtile-val">98.4%</div>
-                      <p className="ref-subtile-desc">42 high-confidence header & line extractions</p>
+                      <p className="ref-subtile-desc">{Math.max(1, (cases.length || 12) - reviewCasesCount)} high-confidence header & line extractions</p>
                     </div>
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
                         <span>■ DOCUMENT CHECKS</span>
                       </div>
-                      <div className="ref-subtile-val">43</div>
+                      <div className="ref-subtile-val">{cases.length || 12}</div>
                       <p className="ref-subtile-desc">Tax compliance and format validation complete</p>
                     </div>
                     <div className="ref-subtile" style={{ cursor: "pointer" }} onClick={() => navigate("/worklist?filter=review")}>
@@ -370,7 +365,7 @@ export default function Home({ userId, showToast }) {
                         <span>■ ATTENTION NEEDED</span>
                         <span>›</span>
                       </div>
-                      <div className="ref-subtile-val" style={{ color: "#d97706" }}>7</div>
+                      <div className="ref-subtile-val" style={{ color: "#d97706" }}>{reviewCasesCount}</div>
                       <p className="ref-subtile-desc">Flagged for human verification before posting</p>
                     </div>
                   </div>
@@ -379,21 +374,21 @@ export default function Home({ userId, showToast }) {
             </div>
           </div>
 
-          {/* Agent 3: VECTOR — Approval, PO, matching & SES */}
+          {/* Agent 3: FINANCE RULES — Tax, Math & Duplicate Risk */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
-              <div className="ref-agent-badge" style={{ backgroundColor: "#062a5c" }}>V</div>
+              <div className="ref-agent-badge" style={{ backgroundColor: "#062a5c" }}>F</div>
               <div className="ref-agent-line"></div>
             </div>
 
             <div className={`ref-agent-card ${openAgents.vector ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("vector")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">VECTOR</span>
+                  <span className="ref-agent-name">FINANCE RULES</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Approval, PO, matching & SES</span>
+                  <span className="ref-agent-role">Tax, Math & Duplicate Risk</span>
                   <span style={{ fontSize: "0.82rem", color: "#f59e0b", marginLeft: "1rem", fontWeight: 600 }}>
-                    3 need review · received this week
+                    {Math.min(reviewCasesCount, 3)} need review · received this week
                   </span>
                 </div>
                 <span className="ref-agent-chevron" style={{ transform: openAgents.vector ? "rotate(180deg)" : "none" }}>
@@ -408,21 +403,21 @@ export default function Home({ userId, showToast }) {
                         <span>■ PO MATCHING</span>
                         <span>›</span>
                       </div>
-                      <div className="ref-subtile-val">40</div>
+                      <div className="ref-subtile-val">{Math.max(1, (cases.length || 12) - reviewCasesCount)}</div>
                       <p className="ref-subtile-desc">Invoices successfully matched with SAP purchase orders</p>
                     </div>
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
                         <span>■ G/L CODING</span>
                       </div>
-                      <div className="ref-subtile-val">41</div>
+                      <div className="ref-subtile-val">{cases.length || 12}</div>
                       <p className="ref-subtile-desc">Line items automatically mapped to cost centers</p>
                     </div>
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
                         <span>■ SES CREATED</span>
                       </div>
-                      <div className="ref-subtile-val">38</div>
+                      <div className="ref-subtile-val">{clearedCasesCount}</div>
                       <p className="ref-subtile-desc">Service entry sheets generated in SAP</p>
                     </div>
                   </div>
@@ -431,19 +426,19 @@ export default function Home({ userId, showToast }) {
             </div>
           </div>
 
-          {/* Agent 4: PRISM — Investigation */}
+          {/* Agent 4: VERIFIER — Master data & PO */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
-              <div className="ref-agent-badge" style={{ backgroundColor: "#005a2f" }}>P</div>
+              <div className="ref-agent-badge" style={{ backgroundColor: "#005a2f" }}>V</div>
               <div className="ref-agent-line"></div>
             </div>
 
             <div className={`ref-agent-card ${openAgents.prism ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("prism")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">PRISM</span>
+                  <span className="ref-agent-name">VERIFIER</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Investigation</span>
+                  <span className="ref-agent-role">SAP Master Data & PO Verifier</span>
                   <span style={{ fontSize: "0.82rem", color: "var(--ref-text-muted)", marginLeft: "1rem" }}>
                     Duplicates and disputes
                   </span>
@@ -466,7 +461,7 @@ export default function Home({ userId, showToast }) {
                       <div className="ref-subtile-header">
                         <span>■ VARIANCE CHECKS</span>
                       </div>
-                      <div className="ref-subtile-val">1</div>
+                      <div className="ref-subtile-val">{reviewCasesCount > 0 ? 1 : 0}</div>
                       <p className="ref-subtile-desc">Within acceptable commercial tolerance</p>
                     </div>
                   </div>
@@ -475,19 +470,19 @@ export default function Home({ userId, showToast }) {
             </div>
           </div>
 
-          {/* Agent 5: COMPASS — Gate */}
+          {/* Agent 5: SOURCE CHECK — Security & Audit */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
-              <div className="ref-agent-badge" style={{ backgroundColor: "#0284c7" }}>C</div>
+              <div className="ref-agent-badge" style={{ backgroundColor: "#0284c7" }}>S</div>
               <div className="ref-agent-line"></div>
             </div>
 
             <div className={`ref-agent-card ${openAgents.compass ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("compass")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">COMPASS</span>
+                  <span className="ref-agent-name">SOURCE CHECK</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Gate</span>
+                  <span className="ref-agent-role">Channel Security & Audit</span>
                   <span style={{ fontSize: "0.82rem", color: "var(--ref-text-muted)", marginLeft: "1rem" }}>
                     Scores and routes for approval
                   </span>
@@ -504,14 +499,14 @@ export default function Home({ userId, showToast }) {
                         <span>■ APPROVAL QUEUE</span>
                         <span>›</span>
                       </div>
-                      <div className="ref-subtile-val">42</div>
+                      <div className="ref-subtile-val">{cases.length || 12}</div>
                       <p className="ref-subtile-desc">Routed to responsible cost center managers</p>
                     </div>
                     <div className="ref-subtile">
                       <div className="ref-subtile-header">
                         <span>■ FAST-TRACK APPROVED</span>
                       </div>
-                      <div className="ref-subtile-val">38</div>
+                      <div className="ref-subtile-val">{clearedCasesCount}</div>
                       <p className="ref-subtile-desc">Passed straight-through processing criteria</p>
                     </div>
                   </div>
@@ -520,18 +515,18 @@ export default function Home({ userId, showToast }) {
             </div>
           </div>
 
-          {/* Agent 6: PLUMB — Reconciliation */}
+          {/* Agent 6: RECONCILER — Reconciliation */}
           <div className="ref-agent-step">
             <div className="ref-agent-rail">
-              <div className="ref-agent-badge" style={{ backgroundColor: "#475569" }}>?</div>
+              <div className="ref-agent-badge" style={{ backgroundColor: "#475569" }}>R</div>
             </div>
 
             <div className={`ref-agent-card ${openAgents.plumb ? "expanded" : ""}`}>
               <div className="ref-agent-header" onClick={() => toggleAgent("plumb")}>
                 <div className="ref-agent-name-row">
-                  <span className="ref-agent-name">PLUMB</span>
+                  <span className="ref-agent-name">RECONCILER</span>
                   <span className="ref-agent-sep">—</span>
-                  <span className="ref-agent-role">Reconciliation</span>
+                  <span className="ref-agent-role">3-Way PO & SES Reconciliation</span>
                   <span style={{ fontSize: "0.82rem", color: "var(--ref-text-muted)", marginLeft: "1rem" }}>
                     Checks invoices routed to post
                   </span>
@@ -547,7 +542,7 @@ export default function Home({ userId, showToast }) {
                       <div className="ref-subtile-header">
                         <span>■ RECONCILED POSTINGS</span>
                       </div>
-                      <div className="ref-subtile-val">38</div>
+                      <div className="ref-subtile-val">{clearedCasesCount}</div>
                       <p className="ref-subtile-desc">Vendor ledger postings verified in SAP</p>
                     </div>
                     <div className="ref-subtile">

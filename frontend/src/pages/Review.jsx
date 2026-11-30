@@ -117,9 +117,9 @@ export default function Review({ userId, onUserChange, showToast }) {
   const reasons = row ? reviewReasons(row) : [];
 
   const title = row?.invoice_number || row?.file_name || `INV-${caseId ? caseId.slice(0, 6) : "16002"}`;
-  const supplier = row?.supplier_name || "Computer Diagnostic Establishment";
-  const currency = row?.currency || "SAR";
-  const formattedAmount = formatAmount(row?.total_amount || "7074.80", currency);
+  const supplier = row?.supplier_name || "Agritech Packaging Industries Ltd";
+  const currency = row?.currency || "PKR";
+  const formattedAmount = formatAmount(row?.total_amount || "485250.00", currency);
 
   // 13 Pipeline Stepper Nodes
   const pipeline13 = [
@@ -243,7 +243,7 @@ export default function Review({ userId, onUserChange, showToast }) {
               <div className="ref-live-processing-left">
                 <div className="ref-live-processing-spinner"></div>
                 <div className="ref-live-processing-text">
-                  <strong>Agents Active:</strong> TOWER & LENS are extracting document fields and VECTOR is verifying SAP PO matching...
+                  <strong>Agents Active:</strong> CLASSIFIER & SCANNER are extracting document fields and VERIFIER is validating SAP PO matching...
                 </div>
               </div>
               <span className="ref-case-agent-pill working">
@@ -677,10 +677,10 @@ export default function Review({ userId, onUserChange, showToast }) {
                   <hr style={{ border: 0, borderTop: "1px solid var(--ref-line)", margin: "0.85rem 0" }} />
                   <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--ref-text-muted)", lineHeight: 1.5 }}>
                     Dear Accounts Payable Team,<br /><br />
-                    Please find attached our tax invoice {title} for computer diagnostic and IT infrastructure support services rendered.
+                    Please find attached our tax invoice {title} for high-barrier food packaging materials delivered to Port Qasim Plant.
                     PO reference: {row?.po_number || "4200011755"}.<br /><br />
                     Thank you,<br />
-                    Accounts Receivable
+                    Accounts Receivable · Agritech Packaging Industries Ltd
                   </p>
                 </div>
               </div>
@@ -738,24 +738,24 @@ export default function Review({ userId, onUserChange, showToast }) {
                 <tbody>
                   <tr>
                     <td>10</td>
-                    <td>Hardware Maintenance & Diagnostic Service</td>
-                    <td style={{ textAlign: "right" }}>1 AU</td>
-                    <td style={{ textAlign: "right" }}>3,500.00 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>3,500.00 SAR</td>
+                    <td>Corrugated Carton Packaging (Export Grade)</td>
+                    <td style={{ textAlign: "right" }}>5,000 EA</td>
+                    <td style={{ textAlign: "right" }}>65.00 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>325,000.00 PKR</td>
                   </tr>
                   <tr>
                     <td>20</td>
-                    <td>Network Interface Configuration</td>
-                    <td style={{ textAlign: "right" }}>2 EA</td>
-                    <td style={{ textAlign: "right" }}>1,326.00 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>2,652.00 SAR</td>
+                    <td>Multi-layer Flexible Laminate Rolls</td>
+                    <td style={{ textAlign: "right" }}>500 KG</td>
+                    <td style={{ textAlign: "right" }}>240.00 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>120,000.00 PKR</td>
                   </tr>
                   <tr>
                     <td>30</td>
-                    <td>Diagnostic Reporting & Documentation</td>
-                    <td style={{ textAlign: "right" }}>1 AU</td>
-                    <td style={{ textAlign: "right" }}>922.80 SAR</td>
-                    <td style={{ textAlign: "right", fontWeight: 700 }}>922.80 SAR</td>
+                    <td>Pallet Shrink Wrap Protection Films</td>
+                    <td style={{ textAlign: "right" }}>150 ROLL</td>
+                    <td style={{ textAlign: "right" }}>268.33 PKR</td>
+                    <td style={{ textAlign: "right", fontWeight: 700 }}>40,250.00 PKR</td>
                   </tr>
                 </tbody>
               </table>

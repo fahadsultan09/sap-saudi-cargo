@@ -12,9 +12,27 @@ import {
   STATUS_PLAIN,
 } from "./constants";
 
+const AGENT_ALIASES = {
+  TOWER: "CLASSIFIER",
+  LENS: "SCANNER",
+  CLASSIFIER: "CLASSIFIER",
+  SCANNER: "SCANNER",
+  FINANCE_RULES: "FINANCE_RULES",
+  VERIFIER: "VERIFIER",
+  SOURCE_CHECK: "SOURCE_CHECK",
+  RECONCILER: "RECONCILER",
+  PLUMB: "PLUMB",
+};
+
+function normalizeAgent(name) {
+  const upper = String(name || "").toUpperCase();
+  return AGENT_ALIASES[upper] || upper;
+}
+
 function agentIndex(agent) {
-  const order = ["TOWER", "LENS", "FINANCE_RULES"];
-  const i = order.indexOf(agent);
+  const norm = normalizeAgent(agent);
+  const order = ["CLASSIFIER", "SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK", "RECONCILER", "PLUMB"];
+  const i = order.indexOf(norm);
   return i < 0 ? order.length : i;
 }
 
@@ -28,8 +46,8 @@ function traceState(status) {
 
 function inferRunningAgent(byAgent, processing) {
   if (!processing) return null;
-  for (const agent of ["TOWER", "LENS", "FINANCE_RULES"]) {
-    const step = byAgent[agent];
+  for (const agent of ["CLASSIFIER", "SCANNER", "FINANCE_RULES"]) {
+    const step = byAgent[agent] || byAgent[agent === "CLASSIFIER" ? "TOWER" : agent === "SCANNER" ? "LENS" : ""];
     if (!step) return agent;
     const state = traceState(step.status);
     if (state === "running" || state === "failed" || state !== "done") return agent;
@@ -42,7 +60,9 @@ export function buildPipeline(caseRow) {
   const trace = validation.agent_trace || [];
   const byAgent = {};
   trace.forEach((step) => {
+    const norm = normalizeAgent(step.agent);
     byAgent[step.agent] = step;
+    byAgent[norm] = step;
   });
 
   const status = caseRow?.status;
@@ -96,7 +116,7 @@ export function buildPipeline(caseRow) {
       state = "done";
       description = outcome;
     } else if (error) {
-      if (!trace.length && def.agent === "TOWER") {
+      if (!trace.length && (def.agent === "CLASSIFIER" || def.agent === "TOWER")) {
         state = "failed";
         description = "Automatic reading stopped";
         outcome = description;
@@ -111,7 +131,7 @@ export function buildPipeline(caseRow) {
     } else if (processing && def.agent && agentIndex(def.agent) < agentIndex(runningAgent)) {
       state = "done";
       description = outcome;
-    } else if (processing && status === "RECEIVED" && def.agent === "TOWER") {
+    } else if (processing && status === "RECEIVED" && (def.agent === "CLASSIFIER" || def.agent === "TOWER")) {
       state = "running";
     }
 
