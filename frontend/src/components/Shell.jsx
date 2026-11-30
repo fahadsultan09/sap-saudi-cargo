@@ -386,7 +386,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
 
             <div className="ref-nav-group-title">INVOICE MANAGEMENT</div>
             <ul className="ref-nav-list">
-              <li>
+                            <li>
                 <NavLink
                   to="/worklist"
                   className={({ isActive }) => `ref-nav-item${isActive ? " active" : ""}`}
@@ -398,9 +398,23 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                     <line x1="16" y1="17" x2="8" y2="17"></line>
                     <polyline points="10 9 9 9 8 9"></polyline>
                   </svg>
-                  <span>Invoices Queue</span>
+                  <span>Invoices</span>
                 </NavLink>
               </li>
+              <li>
+                <NavLink
+                  to="/credit-notes"
+                  className={({ isActive }) => `ref-nav-item${isActive ? " active" : ""}`}
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="8" y1="15" x2="16" y2="15"></line>
+                  </svg>
+                  <span>Credit Notes</span>
+                </NavLink>
+              </li>
+                
             </ul>
 
             <div className="ref-nav-group-title">GOVERNANCE & AUDIT</div>

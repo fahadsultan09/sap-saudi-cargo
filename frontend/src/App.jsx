@@ -104,8 +104,9 @@ export default function App() {
           <Route path="home" element={<Home userId={userId} showToast={showToast} />} />
 
           {/* Worklist / Desk */}
-          <Route path="worklist" element={<Desk userId={userId} showToast={showToast} />} />
-          <Route path="desk" element={<Desk userId={userId} showToast={showToast} />} />
+                    <Route path="worklist" element={<Desk userId={userId} showToast={showToast} kind="invoice" />} />
+          <Route path="desk" element={<Desk userId={userId} showToast={showToast} kind="invoice" />} />
+          <Route path="credit-notes" element={<Desk userId={userId} showToast={showToast} kind="credit_note" />} />
 
           {/* Approvals */}
           <Route path="approvals" element={<Approvals userId={userId} showToast={showToast} />} />

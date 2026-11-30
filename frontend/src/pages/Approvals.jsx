@@ -6,6 +6,8 @@ import { LIST_REFRESH_MS } from "../lib/constants";
 import DecisionModal from "../components/DecisionModal";
 import "../reference-portal.css";
 
+const PAGE_SIZE = 10;
+
 export default function Approvals({ userId, showToast }) {
   const navigate = useNavigate();
   const user = getUser(userId);
@@ -14,6 +16,7 @@ export default function Approvals({ userId, showToast }) {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [modal, setModal] = useState(null);
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +53,15 @@ export default function Approvals({ userId, showToast }) {
       ),
     [cases],
   );
+
+  const total = queue.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pagedQueue = queue.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // If items leave the queue and the current page no longer exists, step back.
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   async function onModalSubmit(text) {
     const current = modal;
@@ -129,7 +141,7 @@ export default function Approvals({ userId, showToast }) {
                 </td>
               </tr>
             ) : (
-              queue.map((item) => {
+              pagedQueue.map((item) => {
                 const invId = item.case_id || item.id;
                 const invNum = item.invoice_number || item.title || `INV-${String(invId).slice(0, 6)}`;
                 const vendor = item.vendor_name || item.supplier_name || "Agritech Packaging Industries Ltd";
@@ -199,6 +211,55 @@ export default function Approvals({ userId, showToast }) {
             )}
           </tbody>
         </table>
+
+        {total > 0 && (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+              padding: "14px 16px",
+              borderTop: "1px solid #e2e8f0",
+            }}
+          >
+            <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            </span>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <button
+                type="button"
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+                style={pageBtn(false, page === 1)}
+              >
+                ‹ Prev
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPage(n)}
+                  style={pageBtn(n === page, false)}
+                >
+                  {n}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={page === totalPages}
+                onClick={() => setPage(page + 1)}
+                style={pageBtn(false, page === totalPages)}
+              >
+                Next ›
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {modal && (
@@ -211,4 +272,20 @@ export default function Approvals({ userId, showToast }) {
       )}
     </div>
   );
+}
+
+function pageBtn(active, disabled) {
+  return {
+    minWidth: "32px",
+    height: "32px",
+    padding: "0 10px",
+    borderRadius: "6px",
+    border: active ? "1px solid #c8102e" : "1px solid #e2e8f0",
+    background: active ? "#c8102e" : "#ffffff",
+    color: active ? "#ffffff" : "#0f172a",
+    fontWeight: 600,
+    fontSize: "0.8rem",
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? 0.5 : 1,
+  };
 }
