@@ -130,6 +130,26 @@ export function signOutUrl() {
   return `${base()}/auth/logout`;
 }
 
+/** Username + password sign-in: the gateway checks them with Keycloak and sets the session cookie. */
+export async function signIn(username, password) {
+  let response;
+  try {
+    response = await fetch(base() + "/auth/login", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    throw new Error("The application server cannot be reached. Check your connection and try again.");
+  }
+  if (!response.ok) {
+    const parsed = await parseBody(response);
+    throw new Error(messageFromBody(parsed));
+  }
+  return response.json();
+}
+
 export function signInUrl(returnTo = "/") {
   return `${base()}/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
 }

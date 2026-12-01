@@ -127,6 +127,15 @@ class OIDCProvider:
             raise NotSignedIn("Your sign-in could not be completed. Please sign in again.")
         return tokens
 
+    async def password_login(self, username: str, password: str) -> TokenSet:
+        """Sign in with a username and password through the provider's token API (Keycloak direct access grant)."""
+        return await self._token_request({
+            "grant_type": "password",
+            "username": username,
+            "password": password,
+            "scope": " ".join(self.config.scopes),
+        })
+
     async def refresh(self, refresh_token: str) -> TokenSet:
         tokens = await self._token_request(
             {"grant_type": "refresh_token", "refresh_token": refresh_token}

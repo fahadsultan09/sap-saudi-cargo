@@ -8,7 +8,8 @@ from html import escape
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel
 
 from ..config import get_settings
 from ..core.errors import NotSignedIn
@@ -50,6 +51,38 @@ def safe_return_to(value: str) -> str:
     if value.startswith("#/") or (value.startswith("/") and not value.startswith("//")):
         return value
     return "/"
+
+
+class PasswordLogin(BaseModel):
+    username: str
+    password: str
+
+
+@router.post("/login")
+async def password_login(body: PasswordLogin, provider: Provider, sessions: Sessions) -> JSONResponse:
+    """The one login page posts the username and password here; the gateway calls the Keycloak token API."""
+    try:
+        tokens = await provider.password_login(body.username.strip(), body.password)
+        session = sessions.create(tokens, await provider.principal(tokens))
+    except NotSignedIn:
+        return JSONResponse(
+            {"detail": "Incorrect username or password."}, status_code=401, headers=AUTH_RESPONSE_HEADERS
+        )
+    user = session.principal
+    response = JSONResponse(
+        {"userId": user.user_id, "name": user.name, "email": user.email, "roles": list(user.roles)},
+        headers=AUTH_RESPONSE_HEADERS,
+    )
+    settings = get_settings()
+    response.set_cookie(
+        settings.session_cookie,
+        session.id,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    return response
 
 
 @router.get("/login")
