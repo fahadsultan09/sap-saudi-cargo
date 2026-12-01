@@ -362,11 +362,11 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
             <span className="ref-notify-dot"></span>
           </button>
 
-          <div className="ref-user-menu" style={{ position: "relative" }}>
+                    <div className="ref-user-menu" style={{ position: "relative" }}>
             <div
               className="ref-role-pill"
               onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
-              title="Click to switch role"
+              title="Account menu"
             >
               <span className="ref-role-dot"></span>
               <span>{roleLabel}</span>
@@ -382,21 +382,6 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                   <div className="ref-user-popover-sub">National Foods · AP Finance</div>
                   <span className="ref-user-popover-badge">{roleLabel}</span>
                 </div>
-                <div className="ref-role-popover-header">Switch Simulated Role</div>
-                {config.users.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    className={`ref-role-option ${u.id === user?.id ? "active" : ""}`}
-                    onClick={() => {
-                      onUserChange(u.id);
-                      setRoleDropdownOpen(false);
-                    }}
-                  >
-                    <span>{u.roleLabel} ({u.name})</span>
-                    {u.id === user?.id && <span>✓</span>}
-                  </button>
-                ))}
                 <div className="ref-role-popover-divider"></div>
                 <button
                   type="button"

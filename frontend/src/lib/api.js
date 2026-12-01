@@ -13,7 +13,6 @@ function base() {
   return String(config.apiBaseUrl || "").replace(/\/+$/, "");
 }
 
-
 async function parseBody(response) {
   try {
     return await response.json();
@@ -43,6 +42,11 @@ function messageFromBody(body) {
   );
 }
 
+// A 401 from the backend means the session ended. Tell the app so it can show the login page.
+function handleUnauthorized() {
+  window.dispatchEvent(new Event("ap-session-expired"));
+}
+
 async function send(method, path, body) {
   const opts = { method, headers: headers(), credentials: "include" };
   if (body instanceof FormData) {
@@ -58,6 +62,11 @@ async function send(method, path, body) {
     throw new Error("The application server cannot be reached. Check your connection and try again.");
   }
   if (!response.ok) {
+    // The session checks are expected to return 401 when signed out, so they must not raise the event.
+    const sessionProbe = path === "/auth/me" || path === "/api/v1/me";
+    if (response.status === 401 && !sessionProbe) {
+      handleUnauthorized();
+    }
     const parsed = await parseBody(response);
     const err = new Error(messageFromBody(parsed));
     err.status = response.status;
@@ -87,7 +96,6 @@ export async function fetchSession() {
   try {
     const me = await apiJson("GET", "/auth/me");
     const authMode = me.authMode || (me.keycloakConfigured ? "keycloak" : "demo_session");
-    // demo_session is API-backed but still allows the local role switcher.
     const source = authMode === "keycloak" || me.keycloakConfigured ? "gateway" : "gateway_demo";
     return {
       source,
@@ -99,10 +107,8 @@ export async function fetchSession() {
       role: (me.roles && me.roles[0]) || me.role || "",
       roleLabel: me.roleLabel || "",
     };
-  } catch (err) {
-    if (err?.status && err.status !== 404) {
-      // Non-404 auth errors still try agentic me with headers.
-    }
+  } catch {
+    /* not signed in at the gateway: try the agentic API below */
   }
   try {
     const me = await apiJson("GET", "/api/v1/me");
