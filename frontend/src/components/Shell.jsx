@@ -533,7 +533,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
           border: "1px solid rgba(255, 255, 255, 0.15)",
           boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
           backdropFilter: "blur(12px)",
-          fontSize: "0.9rem",
+          fontSize: "var(--fs-body, 12px)",
           fontWeight: 600,
           zIndex: 9999
         }}>

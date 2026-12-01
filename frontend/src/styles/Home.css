@@ -17,11 +17,11 @@
     --ap-background: #f6f7f9;
 
     /* ONE FONT and ONE TYPE SCALE for the whole dashboard. Change a size here and it changes everywhere. */
-    --ap-font: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --ap-text-title: 28px;   /* the page title */
-    --ap-text-heading: 16px; /* every section and panel heading */
-    --ap-text-metric: 28px;  /* every big number */
-    --ap-text-body: 12px;    /* all other text: labels, captions, descriptions, row titles, links, buttons, badges */
+    --ap-font: var(--ref-font, "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    --ap-text-title: var(--fs-title, 28px);   /* the page title */
+    --ap-text-heading: var(--fs-heading, 16px); /* every section and panel heading */
+    --ap-text-metric: var(--fs-title, 28px);  /* every big number */
+    --ap-text-body: var(--fs-body, 12px);    /* all other text: labels, captions, descriptions, row titles, links, buttons, badges */
     --ap-text-icon: 16px;    /* icon symbols */
 
     width: 100%;

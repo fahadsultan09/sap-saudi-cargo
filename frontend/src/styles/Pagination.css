@@ -6,7 +6,7 @@
     padding: 0.6rem 1rem;
     border-top: 1px solid var(--ref-line, #e2e8f0);
     background: #ffffff;
-    font-size: 0.82rem;
+    font-size: var(--fs-body, 12px);
     color: #475569;
 }
 
@@ -20,7 +20,7 @@
     padding: 0.25rem 0.4rem;
     background: #ffffff;
     color: #0f172a;
-    font-size: 0.82rem;
+    font-size: var(--fs-body, 12px);
 }
 
 .ref-pagination-btns {
@@ -36,7 +36,7 @@
     color: #0f172a;
     border-radius: 6px;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: var(--fs-body, 12px);
     line-height: 1;
 }
 

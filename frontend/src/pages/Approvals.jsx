@@ -111,7 +111,7 @@ export default function Approvals({ userId, showToast }) {
         </div>
 
         {/* Info Banner */}
-        <div style={{ marginTop: "1rem", color: "#64748b", fontSize: "0.88rem" }}>
+        <div style={{ marginTop: "1rem", color: "#64748b", fontSize: "var(--fs-body, 12px)" }}>
           Invoices requiring AP Processor review, data verification, or manager authorization before posting to SAP.
         </div>
       </section>
@@ -166,7 +166,7 @@ export default function Approvals({ userId, showToast }) {
                     </td>
                     <td style={{ fontWeight: 700, color: "var(--apex-text-main, #0f172a)" }}>{amount}</td>
                     <td>
-                      <span style={{ fontSize: "0.82rem", color: "#b45309", background: "#fef3c7", padding: "2px 8px", borderRadius: "4px", fontWeight: 600 }}>
+                      <span style={{ fontSize: "var(--fs-body, 12px)", color: "#b45309", background: "#fef3c7", padding: "2px 8px", borderRadius: "4px", fontWeight: 600 }}>
                         {reason}
                       </span>
                     </td>
@@ -175,7 +175,7 @@ export default function Approvals({ userId, showToast }) {
                         display: "inline-block",
                         padding: "0.2rem 0.55rem",
                         borderRadius: "9999px",
-                        fontSize: "0.74rem",
+                        fontSize: "var(--fs-body, 12px)",
                         fontWeight: 700,
                         backgroundColor: "#fef3c7",
                         color: "#8a5300",
@@ -183,7 +183,7 @@ export default function Approvals({ userId, showToast }) {
                         {item.status || "NEEDS_REVIEW"}
                       </span>
                     </td>
-                    <td style={{ color: "#64748b", fontSize: "0.82rem" }}>
+                    <td style={{ color: "#64748b", fontSize: "var(--fs-body, 12px)" }}>
                       AP Supervisor
                     </td>
                     <td>
@@ -193,7 +193,7 @@ export default function Approvals({ userId, showToast }) {
                           style={{
                             color: "var(--ref-navy-light)",
                             fontWeight: 700,
-                            fontSize: "0.82rem",
+                            fontSize: "var(--fs-body, 12px)",
                             textDecoration: "none",
                             padding: "0.3rem 0.65rem",
                             borderRadius: "6px",
@@ -224,7 +224,7 @@ export default function Approvals({ userId, showToast }) {
               borderTop: "1px solid #e2e8f0",
             }}
           >
-            <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+            <span style={{ fontSize: "var(--fs-body, 12px)", color: "#64748b" }}>
               Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
             </span>
 
@@ -284,7 +284,7 @@ function pageBtn(active, disabled) {
     background: active ? "#c8102e" : "#ffffff",
     color: active ? "#ffffff" : "#0f172a",
     fontWeight: 600,
-    fontSize: "0.8rem",
+    fontSize: "var(--fs-body, 12px)",
     cursor: disabled ? "not-allowed" : "pointer",
     opacity: disabled ? 0.5 : 1,
   };

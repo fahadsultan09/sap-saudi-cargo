@@ -265,7 +265,7 @@ export default function Process({ showToast }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
             <div className="ref-hero-eyebrow">WORKSPACE / UPLOAD INVOICES</div>
-            <h1 className="ref-hero-title" style={{ fontSize: "1.75rem", margin: "0.4rem 0" }}>
+            <h1 className="ref-hero-title" style={{ fontSize: "var(--fs-title, 28px)", margin: "0.4rem 0" }}>
               {caseId ? (fileName || caseRow?.invoice_number || "Processing Case") : "Upload Invoices"}
             </h1>
             <p className="ref-hero-sub" style={{ margin: 0 }}>
@@ -277,7 +277,7 @@ export default function Process({ showToast }) {
           {caseId && (
             <span
               className={`ref-status-badge ${working ? "in-progress" : complete ? "done" : "in-progress"}`}
-              style={{ fontSize: "0.85rem", padding: "0.35rem 0.85rem" }}
+              style={{ fontSize: "var(--fs-body, 12px)", padding: "0.35rem 0.85rem" }}
             >
               {working ? "● Processing" : complete ? "✓ Ready for Review" : "● In Flight"}
             </span>
@@ -353,13 +353,13 @@ export default function Process({ showToast }) {
               </svg>
             </div>
             <div>
-              <h3 style={{ margin: "0 0 0.5rem", color: "var(--apex-text-main)", fontSize: "1.45rem", fontWeight: 800, letterSpacing: "-0.02em" }}>
+              <h3 style={{ margin: "0 0 0.5rem", color: "var(--apex-text-main)", fontSize: "var(--fs-title, 28px)", fontWeight: 700, letterSpacing: "-0.02em" }}>
                 {uploading ? "Ingesting invoice into agent runway…" : "Upload Invoices for Automated Processing"}
               </h3>
-              <p style={{ margin: "0 0 0.5rem", color: "var(--apex-text-secondary)", fontSize: "0.95rem" }}>
+              <p style={{ margin: "0 0 0.5rem", color: "var(--apex-text-secondary)", fontSize: "var(--fs-body, 12px)" }}>
                 Drag & drop single or multi-page invoice PDF or image here, or click to browse files
               </p>
-              <span style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+              <span style={{ fontSize: "var(--fs-body, 12px)", color: "#94a3b8" }}>
                 Supported formats: PDF, PNG, JPG (up to 25 MB) · CLASSIFIER & SCANNER extraction will trigger automatically
               </span>
             </div>
@@ -381,9 +381,9 @@ export default function Process({ showToast }) {
             <div style={{ background: "#ffffff", padding: "1.6rem", borderRadius: "14px", border: "1px solid var(--apex-border)", boxShadow: "var(--apex-shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--apex-emerald)", boxShadow: "0 0 8px var(--apex-emerald)" }}></span>
-                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>Automated Ingestion</strong>
+                <strong style={{ fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-main)" }}>Automated Ingestion</strong>
               </div>
-              <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
+              <p style={{ margin: 0, fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
                 Connected to National Foods AP mailbox with automated email ingestion and attachment parsing.
               </p>
             </div>
@@ -391,9 +391,9 @@ export default function Process({ showToast }) {
             <div style={{ background: "#ffffff", padding: "1.6rem", borderRadius: "14px", border: "1px solid var(--apex-border)", boxShadow: "var(--apex-shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--apex-brand)", boxShadow: "0 0 8px var(--apex-brand)" }}></span>
-                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>SAP S/4HANA PO Match</strong>
+                <strong style={{ fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-main)" }}>SAP S/4HANA PO Match</strong>
               </div>
-              <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
+              <p style={{ margin: 0, fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
                 Real-time 2-way and 3-way line item matching against SAP S/4HANA Purchase Orders & GRN.
               </p>
             </div>
@@ -401,9 +401,9 @@ export default function Process({ showToast }) {
             <div style={{ background: "#ffffff", padding: "1.6rem", borderRadius: "14px", border: "1px solid var(--apex-border)", boxShadow: "var(--apex-shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--apex-cyan)", boxShadow: "0 0 8px var(--apex-cyan)" }}></span>
-                <strong style={{ fontSize: "0.95rem", color: "var(--apex-text-main)" }}>Agent Orchestration</strong>
+                <strong style={{ fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-main)" }}>Agent Orchestration</strong>
               </div>
-              <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
+              <p style={{ margin: 0, fontSize: "var(--fs-body, 12px)", color: "var(--apex-text-secondary)", lineHeight: 1.5 }}>
                 Autonomous AI Pipeline: CLASSIFIER → SCANNER → FINANCE RULES → VERIFIER → RECONCILER → PLUMB.
               </p>
             </div>
@@ -452,12 +452,12 @@ export default function Process({ showToast }) {
                     style={{ background: "transparent", border: "none", cursor: "pointer", textAlign: "left", padding: 0 }}
                     onClick={() => setConfidenceOpen(true)}
                   >
-                    <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>
+                    <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>
                       Extraction Confidence
                     </div>
-                    <div style={{ fontWeight: 700, color: "var(--ref-navy)", fontSize: "1rem" }}>
+                    <div style={{ fontWeight: 700, color: "var(--ref-navy)", fontSize: "var(--fs-heading, 16px)" }}>
                       {confidence?.overall != null ? `${confidence.overall}%` : "98% High"}
-                      <span style={{ color: "var(--ref-green)", marginLeft: "0.5rem", fontSize: "0.85rem" }}>
+                      <span style={{ color: "var(--ref-green)", marginLeft: "0.5rem", fontSize: "var(--fs-body, 12px)" }}>
                         · Validated
                       </span>
                     </div>

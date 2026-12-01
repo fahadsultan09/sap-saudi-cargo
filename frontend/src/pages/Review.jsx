@@ -687,7 +687,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                                 const isW = valStr === "UNKNOWN" || valStr === "WARNING";
                                 return (
                                   <div key={chkKey} style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "8px", padding: "0.6rem 0.85rem", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.03)" }}>
-                                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
+                                    <div style={{ fontSize: "var(--fs-body, 12px)", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
                                       {humanize(chkKey)}
                                     </div>
                                     <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", marginTop: "0.25rem" }}>
@@ -836,7 +836,7 @@ export default function Review({ userId, onUserChange, showToast }) {
 
                           {followUpActions.length > 0 && (
                             <div className="nfl-actions-row">
-                              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Recommended Resolution:</span>
+                              <span style={{ fontSize: "var(--fs-body, 12px)", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Recommended Resolution:</span>
                               {followUpActions.map((act, aIdx) => {
                                 const actionText = act.label || (act.action && act.for ? `${humanize(act.action)}: ${humanize(act.for)}` : humanize(act.action || "Action"));
                                 return (
@@ -965,7 +965,7 @@ export default function Review({ userId, onUserChange, showToast }) {
             </div>
             <div className="ref-modal-body" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem" }}>
               <div>
-                <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "0.95rem" }}>
+                <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "var(--fs-body, 12px)" }}>
                   Original PDF Document
                 </h4>
                 {pdfUrl ? (
@@ -978,24 +978,24 @@ export default function Review({ userId, onUserChange, showToast }) {
               </div>
 
               <div>
-                <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "0.95rem" }}>
+                <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "var(--fs-body, 12px)" }}>
                   Mailbox Ingestion Details
                 </h4>
                 <div style={{ background: "#f8fafc", borderRadius: "10px", padding: "1.25rem", border: "1px solid var(--ref-line)" }}>
-                  <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+                  <p style={{ margin: "0 0 0.5rem", fontSize: "var(--fs-body, 12px)" }}>
                     <strong>From:</strong> billing@{supplier.toLowerCase().replace(/\s+/g, "")}.com
                   </p>
-                  <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+                  <p style={{ margin: "0 0 0.5rem", fontSize: "var(--fs-body, 12px)" }}>
                     <strong>To:</strong> ap-invoices@company.com
                   </p>
-                  <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+                  <p style={{ margin: "0 0 0.5rem", fontSize: "var(--fs-body, 12px)" }}>
                     <strong>Subject:</strong> Tax Invoice {title} - {supplier}
                   </p>
-                  <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+                  <p style={{ margin: "0 0 0.5rem", fontSize: "var(--fs-body, 12px)" }}>
                     <strong>Date:</strong> {row?.created_at ? new Date(row.created_at).toLocaleString() : "25 Nov 2026, 10:14 AM"}
                   </p>
                   <hr style={{ border: 0, borderTop: "1px solid var(--ref-line)", margin: "0.85rem 0" }} />
-                  <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--ref-text-muted)", lineHeight: 1.5 }}>
+                  <p style={{ margin: 0, fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", lineHeight: 1.5 }}>
                     Dear Accounts Payable Team,<br /><br />
                     Please find attached our tax invoice {title} for high-barrier food packaging materials delivered to Port Qasim Plant.
                     PO reference: {row?.po_number || "4200011755"}.<br /><br />
@@ -1027,24 +1027,24 @@ export default function Review({ userId, onUserChange, showToast }) {
             <div className="ref-modal-body">
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem", background: "#f8fafc", padding: "1rem", borderRadius: "8px", border: "1px solid #cbd5e1", boxShadow: "0 1px 3px rgba(15, 23, 42, 0.03)" }}>
                 <div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>PO Number</div>
+                  <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>PO Number</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.po_number || "4200000001"}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Company Code</div>
+                  <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Company Code</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{row?.company_code || "1000"}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Vendor Name</div>
+                  <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Vendor Name</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-navy)" }}>{supplier}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Status</div>
+                  <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)", textTransform: "uppercase" }}>Status</div>
                   <div style={{ fontWeight: 700, color: "var(--ref-green)" }}>Released in SAP</div>
                 </div>
               </div>
 
-              <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "0.95rem" }}>PO Service & Line Items</h4>
+              <h4 style={{ margin: "0 0 0.75rem", color: "var(--ref-navy)", fontSize: "var(--fs-body, 12px)" }}>PO Service & Line Items</h4>
               <table className="ref-data-table" style={{ width: "100%" }}>
                 <thead>
                   <tr>
@@ -1096,7 +1096,7 @@ export default function Review({ userId, onUserChange, showToast }) {
               </button>
             </div>
             <div className="ref-modal-body">
-              <p style={{ margin: "0 0 1.25rem", fontSize: "0.88rem", color: "var(--ref-text-muted)" }}>
+              <p style={{ margin: "0 0 1.25rem", fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted)" }}>
                 Verifier & Finance Rules matched {matchedLines.length} invoice line{matchedLines.length === 1 ? "" : "s"} with SAP Purchase Order <strong>{row?.po_number || "4200000001"}</strong>.
               </p>
 
@@ -1120,7 +1120,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                         <td style={{ fontWeight: 600 }}>{line.description}</td>
                         <td>
                           <span className="nfl-po-item-pill">Item {line.po_item || "00010"}</span>
-                          {line.service_line && <div style={{ fontSize: "0.72rem", color: "#64748b" }}>Service: {line.service_line}</div>}
+                          {line.service_line && <div style={{ fontSize: "var(--fs-body, 12px)", color: "#64748b" }}>Service: {line.service_line}</div>}
                         </td>
                         <td style={{ textAlign: "right", fontWeight: 600 }}>
                           {formatAmount(line.amount || line.total_amount, currency)}
@@ -1129,7 +1129,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                           {formatAmount(line.po_amount || line.amount, currency)}
                         </td>
                         <td>
-                          <span style={{ fontSize: "0.75rem", textTransform: "capitalize", color: "#475569" }}>
+                          <span style={{ fontSize: "var(--fs-body, 12px)", textTransform: "capitalize", color: "#475569" }}>
                             {line.matched_by || "Amount & Description"}
                           </span>
                         </td>
@@ -1173,7 +1173,7 @@ export default function Review({ userId, onUserChange, showToast }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1.5rem" }}>
                 {fields.map((f) => (
                   <div key={f.key}>
-                    <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700, color: "var(--ref-navy)", marginBottom: "4px" }}>
+                    <label style={{ display: "block", fontSize: "var(--fs-body, 12px)", fontWeight: 700, color: "var(--ref-navy)", marginBottom: "4px" }}>
                       {f.label} {f.required && <span style={{ color: "#ef4444" }}>*</span>}
                     </label>
                     <input
@@ -1189,7 +1189,7 @@ export default function Review({ userId, onUserChange, showToast }) {
                         padding: "0.55rem 0.75rem",
                         borderRadius: "8px",
                         border: "1px solid var(--ref-line-strong)",
-                        fontSize: "0.88rem",
+                        fontSize: "var(--fs-body, 12px)",
                         color: "var(--ref-navy)",
                         boxSizing: "border-box",
                       }}
