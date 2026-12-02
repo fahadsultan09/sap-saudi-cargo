@@ -7,7 +7,7 @@ import StatusBadge from "../components/ui/StatusBadge";
 // detailPath:    (row) => url of the detail page
 // Show or hide columns from the config with hiddenColumns, not here.
 export function getCaseColumns({ documentLabel, detailPath }) {
-  const small = { color: "#475569", fontSize: "0.82rem" };
+  const small = { color: "#475569", fontSize: "var(--fs-body, 12px)" };
 
   return [
     {
@@ -38,7 +38,7 @@ export function getCaseColumns({ documentLabel, detailPath }) {
       key: "source",
       header: "SOURCE",
       render: (r) => (
-        <span style={{ fontSize: "0.8rem", color: "#475569", background: "#f1f5f9", padding: "2px 6px", borderRadius: 4 }}>
+        <span style={{ fontSize: "var(--fs-body, 12px)", color: "#475569", background: "#f1f5f9", padding: "2px 6px", borderRadius: 4 }}>
           {r.source}
         </span>
       ),
@@ -48,14 +48,14 @@ export function getCaseColumns({ documentLabel, detailPath }) {
     {
       key: "po",
       header: "PO NUMBER",
-      render: (r) => <span style={{ color: "var(--nfl-red, #c8102e)", fontWeight: 600, fontSize: "0.82rem" }}>{r.po}</span>,
+      render: (r) => <span style={{ color: "var(--nfl-red, #c8102e)", fontWeight: 600, fontSize: "var(--fs-body, 12px)" }}>{r.po}</span>,
     },
     { key: "status", header: "STATUS", render: (r) => <StatusBadge status={r.status} /> },
     {
       key: "court",
       header: "WHOSE COURT",
       render: (r) => (
-        <span style={{ fontSize: "0.8rem", fontWeight: 600, color: r.court === "AP" ? "var(--nfl-green, #15803d)" : "#64748b" }}>
+        <span style={{ fontSize: "var(--fs-body, 12px)", fontWeight: 600, color: r.court === "AP" ? "var(--nfl-green, #15803d)" : "#64748b" }}>
           {r.court}
         </span>
       ),

@@ -61,7 +61,7 @@
             "publicClient": false,
             "secret": "${AP_GATEWAY_CLIENT_SECRET}",
             "standardFlowEnabled": true,
-            "directAccessGrantsEnabled": false,
+            "directAccessGrantsEnabled": true,
             "redirectUris": [
                 "${AP_PUBLIC_URL}/auth/callback"
             ],

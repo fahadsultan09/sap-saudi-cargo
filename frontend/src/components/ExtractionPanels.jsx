@@ -122,7 +122,7 @@ function ConfBadge({ level }) {
     <span
       style={{
         ...BADGE_COLORS[level],
-        fontSize: "0.68rem",
+        fontSize: "var(--fs-body, 12px)",
         fontWeight: 700,
         padding: "2px 8px",
         borderRadius: "6px",
@@ -141,7 +141,7 @@ function FlagBadge({ text }) {
       style={{
         background: "#e0e7ff",
         color: "#1e3a8a",
-        fontSize: "0.68rem",
+        fontSize: "var(--fs-body, 12px)",
         fontWeight: 700,
         padding: "2px 8px",
         borderRadius: "6px",
@@ -180,15 +180,15 @@ function SummaryRow({ label, text, buttonText, open, onToggle, icon }) {
       <span
         style={{
           minWidth: "96px",
-          fontSize: "0.68rem",
-          fontWeight: 800,
+          fontSize: "var(--fs-body, 12px)",
+          fontWeight: 700,
           letterSpacing: "0.04em",
           color: "var(--ref-navy, #0f172a)",
         }}
       >
         {label}
       </span>
-      <span style={{ flex: 1, fontSize: "0.84rem", color: "var(--ref-navy, #0f172a)" }}>{text}</span>
+      <span style={{ flex: 1, fontSize: "var(--fs-body, 12px)", color: "var(--ref-navy, #0f172a)" }}>{text}</span>
       <button
         type="button"
         onClick={onToggle}
@@ -198,7 +198,7 @@ function SummaryRow({ label, text, buttonText, open, onToggle, icon }) {
           alignItems: "center",
           gap: "6px",
           padding: "4px 12px",
-          fontSize: "0.74rem",
+          fontSize: "var(--fs-body, 12px)",
           fontWeight: 700,
           color: "var(--ref-navy, #0f172a)",
           background: "#eef4ff",
@@ -209,7 +209,7 @@ function SummaryRow({ label, text, buttonText, open, onToggle, icon }) {
       >
         {icon}
         {buttonText}
-        <span style={{ fontSize: "0.7rem" }}>{open ? "⌄" : "›"}</span>
+        <span style={{ fontSize: "var(--fs-body, 12px)" }}>{open ? "⌄" : "›"}</span>
       </button>
     </div>
   );
@@ -245,16 +245,16 @@ function PanelShell({ title, onClose, children, footer }) {
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            fontSize: "0.72rem",
-            fontWeight: 800,
+            fontSize: "var(--fs-body, 12px)",
+            fontWeight: 700,
             color: "var(--ref-navy, #0f172a)",
           }}
         >
           S
         </span>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--ref-navy, #0f172a)" }}>{title}</div>
-          <div style={{ fontSize: "0.72rem", color: "var(--ref-text-muted, #64748b)" }}>Scanner · Extraction</div>
+          <div style={{ fontSize: "var(--fs-body, 12px)", fontWeight: 700, color: "var(--ref-navy, #0f172a)" }}>{title}</div>
+          <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted, #64748b)" }}>Scanner · Extraction</div>
         </div>
         <button
           type="button"
@@ -415,10 +415,10 @@ export default function ExtractionPanels({ row, onViewDocument }) {
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: "0.7rem", color: "var(--ref-text-muted, #64748b)" }}>{f.label}</div>
+                      <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted, #64748b)" }}>{f.label}</div>
                       <div
                         style={{
-                          fontSize: "0.86rem",
+                          fontSize: "var(--fs-body, 12px)",
                           fontWeight: 700,
                           color: "var(--ref-navy, #0f172a)",
                           wordBreak: "break-word",
@@ -486,7 +486,7 @@ export default function ExtractionPanels({ row, onViewDocument }) {
               }
             >
               {lineLevels.length > 0 && (
-                <div style={{ fontSize: "0.74rem", color: "var(--ref-text-muted, #64748b)", marginBottom: "8px" }}>
+                <div style={{ fontSize: "var(--fs-body, 12px)", color: "var(--ref-text-muted, #64748b)", marginBottom: "8px" }}>
                   Values are High confidence unless marked
                 </div>
               )}
@@ -534,7 +534,7 @@ export default function ExtractionPanels({ row, onViewDocument }) {
                         <td colSpan={lineData.columns.length} style={{ fontWeight: 700 }}>
                           Lines total{currency ? ` · ${currency}` : ""}
                         </td>
-                        <td style={{ textAlign: "right", fontWeight: 800 }}>{fmtMoney(lineData.totalCents / 100)}</td>
+                        <td style={{ textAlign: "right", fontWeight: 700 }}>{fmtMoney(lineData.totalCents / 100)}</td>
                       </tr>
                     )}
                   </tbody>
@@ -547,7 +547,7 @@ export default function ExtractionPanels({ row, onViewDocument }) {
                     marginTop: "10px",
                     padding: "8px 12px",
                     borderRadius: "8px",
-                    fontSize: "0.78rem",
+                    fontSize: "var(--fs-body, 12px)",
                     fontWeight: 600,
                     background: linesMatch ? "#e8f5ec" : "#fef3c7",
                     color: linesMatch ? "#166534" : "#8a5300",
