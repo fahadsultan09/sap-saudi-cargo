@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiJson } from "../lib/api";
-import { getUser } from "../lib/config";
-import { LIST_REFRESH_MS } from "../lib/constants";
+import { ACTIONABLE_STATUSES, formatStatus } from "../constants/statuses";
+import { formatAmount } from "../lib/pipeline";
+import { POLL_MS, STATS_REFRESH_MS } from "../lib/constants";
+import { APP_COPY } from "../locales/en";
 import "../reference-portal.css";
 import "../styles/Home.css";
 
@@ -11,21 +13,9 @@ const AGENTS = [
   { key: "SCANNER", number: "02", label: "Scanner", description: "OCR & data extraction", icon: "▤" },
   { key: "FINANCE_RULES", number: "03", label: "Finance Rules", description: "Tax & confidence triage", icon: "∑" },
   { key: "VERIFIER", number: "04", label: "Verifier", description: "Supplier & PO matching", icon: "✓" },
-  { key: "SOURCE_CHECK", number: "05", label: "Source Check", description: "SAP EKKO & audit check", icon: "⌘" },
+  { key: "SOURCE_CHECK", number: "05", label: "Source Check", description: "SAP master & audit check", icon: "⌘" },
   { key: "RECONCILER", number: "06", label: "Reconciler", description: "Three-way reconciliation", icon: "⇄" },
 ];
-
-const ACTIONABLE_STATUSES = ["NEEDS_REVIEW", "AWAITING_APPROVAL", "RETURNED"];
-const CLEARED_STATUSES = ["APPROVED", "CLEARED", "AUTO_APPROVED"];
-
-function formatAmount(amount, currency) {
-  if (amount == null || amount === "") return "—";
-  const num = Number(amount);
-  const formatted = Number.isFinite(num)
-    ? num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : amount;
-  return currency ? `${currency} ${formatted}` : formatted;
-}
 
 function formatConfidence(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "Not scored";
@@ -36,7 +26,7 @@ function getExceptionReason(item) {
   return (
     item.validation?.triage_review_reason ||
     item.review_reason ||
-    "Manual review required"
+    formatStatus(item.status)
   );
 }
 
@@ -46,7 +36,7 @@ function getConfidence(item) {
 }
 
 function getInitials(name) {
-  return String(name || "Processor")
+  return String(name || "User")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -54,113 +44,63 @@ function getInitials(name) {
     .join("");
 }
 
-export default function Home({ userId }) {
+export default function Home({ session, clientConfig }) {
   const navigate = useNavigate();
-  const user = getUser(userId);
 
-  const [cases, setCases] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [exceptions, setExceptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  const hasProcessing = (stats?.processing ?? 0) > 0;
 
   useEffect(() => {
     let alive = true;
 
     async function load() {
+      if (document.visibilityState === "hidden") return;
       try {
-        const data = await apiJson("GET", "/api/v1/cases?limit=200");
+        const statusParam = ACTIONABLE_STATUSES.join(",");
+        const [statsData, excData] = await Promise.all([
+          apiJson("GET", "/api/v1/cases/stats"),
+          apiJson("GET", `/api/v1/cases?status=${encodeURIComponent(statusParam)}&limit=12`),
+        ]);
         if (!alive) return;
-        setCases(Array.isArray(data.items) ? data.items : []);
+        setStats(statsData || null);
+        setExceptions(Array.isArray(excData?.items) ? excData.items : []);
         setLastUpdated(new Date());
       } catch {
-        // Preserve previously loaded data on polling failures.
+        // Keep last valid state on transient error (401 redirects automatically).
       } finally {
         if (alive) setLoading(false);
       }
     }
 
     load();
-    const timer = setInterval(load, LIST_REFRESH_MS);
+    const intervalMs = hasProcessing ? POLL_MS * 2 : STATS_REFRESH_MS;
+    const timer = setInterval(load, intervalMs);
+    const onVis = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
-  }, [userId]);
-
-  const enrichedCases = useMemo(
-    () =>
-      cases.map((item) => {
-        const conf = getConfidence(item);
-        const priority =
-          item.status === "RETURNED" || (conf !== null && conf < 0.75)
-            ? "High"
-            : "Review";
-        return { ...item, _confidence: conf, _priority: priority };
-      }),
-    [cases]
-  );
-
-  const actionableCases = useMemo(
-    () => enrichedCases.filter((item) => ACTIONABLE_STATUSES.includes(item.status)),
-    [enrichedCases]
-  );
-
-  const clearedCases = useMemo(
-    () => enrichedCases.filter((item) => CLEARED_STATUSES.includes(item.status)),
-    [enrichedCases]
-  );
-
-  const processingCases = useMemo(
-    () =>
-      enrichedCases.filter(
-        (item) =>
-          !ACTIONABLE_STATUSES.includes(item.status) &&
-          !CLEARED_STATUSES.includes(item.status)
-      ),
-    [enrichedCases]
-  );
-
-  const avgConfidence = useMemo(() => {
-    const scores = enrichedCases
-      .map((item) => item._confidence)
-      .filter((val) => val !== null);
-    if (!scores.length) return null;
-    return scores.reduce((sum, val) => sum + val, 0) / scores.length;
-  }, [enrichedCases]);
-
-  const clearedRate =
-    cases.length > 0 ? Math.round((clearedCases.length / cases.length) * 100) : 0;
-
-  const blockerStats = useMemo(() => {
-    let missingPo = 0;
-    let lowConfidence = 0;
-    let missingFields = 0;
-
-    actionableCases.forEach((item) => {
-      const v = item.validation || {};
-      if (v.checks?.po === "UNKNOWN" || !item.po_number) missingPo += 1;
-      if (item._confidence !== null && item._confidence < 0.75) lowConfidence += 1;
-      if ((v.missing_fields || []).length > 0) missingFields += 1;
-    });
-
-    return { missingPo, lowConfidence, missingFields };
-  }, [actionableCases]);
-
-  // Live counts mapped directly from case validation telemetry
-  const agentCounts = useMemo(
-    () => ({
-      CLASSIFIER: cases.length,
-      SCANNER: actionableCases.length,
-      FINANCE_RULES: blockerStats.lowConfidence + blockerStats.missingFields,
-      VERIFIER: blockerStats.missingPo,
-      SOURCE_CHECK: blockerStats.missingPo,
-      RECONCILER: clearedCases.length,
-    }),
-    [actionableCases.length, blockerStats, cases.length, clearedCases.length]
-  );
+  }, [hasProcessing]);
 
   const topBlockers = useMemo(
     () =>
-      [...actionableCases]
+      exceptions
+        .map((item) => {
+          const conf = getConfidence(item);
+          const priority =
+            item.status === "RETURNED" || item.status === "PROCESSING_ERROR" || (conf !== null && conf < 0.75)
+              ? "High"
+              : "Review";
+          return { ...item, _confidence: conf, _priority: priority };
+        })
         .sort((a, b) => {
           const pA = a._priority === "High" ? 0 : 1;
           const pB = b._priority === "High" ? 0 : 1;
@@ -168,24 +108,46 @@ export default function Home({ userId }) {
           return (a._confidence ?? 1) - (b._confidence ?? 1);
         })
         .slice(0, 4),
-    [actionableCases]
+    [exceptions]
   );
 
-  const firstName = user?.name || "Processor";
+  const totalCases = stats?.total ?? 0;
+  const actionableCount = stats?.needs_attention ?? 0;
+  const processingCount = stats?.processing ?? 0;
+  const clearedCount = stats?.cleared ?? 0;
+  const clearedRate = totalCases > 0 ? Math.round((clearedCount / totalCases) * 100) : 0;
+  const avgConfidence = stats?.avg_confidence ?? null;
+  const blockerStats = {
+    missingPo: stats?.blockers?.missing_po ?? 0,
+    lowConfidence: stats?.blockers?.low_confidence ?? 0,
+    missingFields: stats?.blockers?.missing_fields ?? 0,
+  };
+
+  const agentCounts = {
+    CLASSIFIER: totalCases,
+    SCANNER: actionableCount,
+    FINANCE_RULES: blockerStats.lowConfidence + blockerStats.missingFields,
+    VERIFIER: blockerStats.missingPo,
+    SOURCE_CHECK: blockerStats.missingPo,
+    RECONCILER: clearedCount,
+  };
+
+  const firstName = session?.name || session?.userId || "User";
+  const orgName = (clientConfig?.name || "National Foods Limited").toUpperCase();
+  const copy = APP_COPY.home;
 
   return (
     <main className="ap-control-tower">
-      {/* HEADER */}
       <header className="ap-page-header">
         <div className="ap-header-copy">
           <div className="ap-eyebrow">
             <span className="ap-live-dot" />
-            NATIONAL FOODS LIMITED
+            {orgName}
             <span className="ap-eyebrow-divider">/</span>
-            ACCOUNTS PAYABLE
+            {copy.eyebrowPrefix}
           </div>
-          <h1>Accounts Payable Operations</h1>
-          <p>Welcome back, {firstName}. Here's your invoice processing overview.</p>
+          <h1>{copy.title}</h1>
+          <p>{copy.welcomePrefix}, {firstName}. {copy.subtitleSuffix}</p>
         </div>
 
         <div className="ap-header-actions">
@@ -205,63 +167,61 @@ export default function Home({ userId }) {
         </div>
       </header>
 
-      {/* BUSINESS PERFORMANCE */}
       <section className="ap-section">
         <div className="ap-kpi-grid">
           <button type="button" className="ap-kpi-card" onClick={() => navigate("/worklist")}>
             <div className="ap-kpi-top">
-              <span className="ap-kpi-label">Total invoices</span>
+              <span className="ap-kpi-label">{copy.kpis.totalTitle}</span>
               <span className="ap-kpi-icon neutral">▤</span>
             </div>
-            <strong className="ap-kpi-value">{loading ? "—" : cases.length}</strong>
-            <span className="ap-kpi-footer">Tracked cases</span>
+            <strong className="ap-kpi-value">{loading ? "—" : totalCases}</strong>
+            <span className="ap-kpi-footer">{copy.kpis.totalSub}</span>
           </button>
 
-          <button type="button" className="ap-kpi-card" onClick={() => navigate("/worklist?filter=review")}>
+          <button type="button" className="ap-kpi-card" onClick={() => navigate("/approvals")}>
             <div className="ap-kpi-top">
-              <span className="ap-kpi-label">Needs attention</span>
+              <span className="ap-kpi-label">{copy.kpis.attentionTitle}</span>
               <span className="ap-kpi-icon warning">!</span>
             </div>
             <strong className="ap-kpi-value warning-text">
-              {loading ? "—" : actionableCases.length}
+              {loading ? "—" : actionableCount}
             </strong>
-            <span className="ap-kpi-footer">Requires human intervention</span>
+            <span className="ap-kpi-footer">{copy.kpis.attentionSub}</span>
           </button>
 
           <button type="button" className="ap-kpi-card" onClick={() => navigate("/worklist")}>
             <div className="ap-kpi-top">
-              <span className="ap-kpi-label">Processing</span>
+              <span className="ap-kpi-label">{copy.kpis.processingTitle}</span>
               <span className="ap-kpi-icon info">◷</span>
             </div>
-            <strong className="ap-kpi-value">{loading ? "—" : processingCases.length}</strong>
-            <span className="ap-kpi-footer">In pipeline queue</span>
+            <strong className="ap-kpi-value">{loading ? "—" : processingCount}</strong>
+            <span className="ap-kpi-footer">{copy.kpis.processingSub}</span>
           </button>
 
           <button type="button" className="ap-kpi-card" onClick={() => navigate("/worklist?filter=cleared")}>
             <div className="ap-kpi-top">
-              <span className="ap-kpi-label">Cleared</span>
+              <span className="ap-kpi-label">{copy.kpis.clearedTitle}</span>
               <span className="ap-kpi-icon success">✓</span>
             </div>
             <strong className="ap-kpi-value success-text">
-              {loading ? "—" : clearedCases.length}
+              {loading ? "—" : clearedCount}
             </strong>
             <span className="ap-kpi-footer">{clearedRate}% straight-through</span>
           </button>
         </div>
       </section>
 
-      {/* PROCESSING PERFORMANCE */}
       <section className="ap-performance-panel">
         <div className="ap-performance-main">
           <div className="ap-performance-heading">
             <div>
-              <span className="ap-panel-eyebrow">PROCESSING PERFORMANCE</span>
-              <h2>Automation overview</h2>
-              <p>Current invoice clearance and validation indicators.</p>
+              <span className="ap-panel-eyebrow">{copy.performance.eyebrow}</span>
+              <h2>{copy.performance.title}</h2>
+              <p>{copy.performance.subtitle}</p>
             </div>
             <div className="ap-performance-number">
               <strong>{loading ? "—" : `${clearedRate}%`}</strong>
-              <span>Cleared rate</span>
+              <span>{copy.performance.clearedRate}</span>
             </div>
           </div>
 
@@ -270,31 +230,30 @@ export default function Home({ userId }) {
           </div>
 
           <div className="ap-progress-footer">
-            <span>{clearedCases.length} cleared</span>
-            <span>{cases.length} total cases</span>
+            <span>{clearedCount} cleared</span>
+            <span>{totalCases} total cases</span>
           </div>
         </div>
 
         <div className="ap-performance-divider" />
 
         <div className="ap-quality-metric">
-          <span className="ap-panel-eyebrow">VALIDATION QUALITY</span>
+          <span className="ap-panel-eyebrow">{copy.performance.qualityEyebrow}</span>
           <strong>{loading ? "—" : formatConfidence(avgConfidence)}</strong>
-          <span>Average OCR confidence</span>
-          <p>Threshold: 75% minimum for touchless clearance.</p>
+          <span>{copy.performance.avgConfidence}</span>
+          <p>{copy.performance.thresholdNote}</p>
         </div>
       </section>
 
-      {/* LIVE AGENT PIPELINE */}
       <section className="ap-section">
         <div className="ap-section-heading">
           <div>
-            <h2>Autonomous agent pipeline</h2>
-            <p>Live case distribution across the six validation stages</p>
+            <h2>{copy.pipeline.title}</h2>
+            <p>{copy.pipeline.subtitle}</p>
           </div>
 
           <button type="button" className="ap-text-link" onClick={() => navigate("/worklist")}>
-            Open invoice queue →
+            {copy.pipeline.openQueue}
           </button>
         </div>
 
@@ -313,7 +272,7 @@ export default function Home({ userId }) {
                   onClick={() => navigate("/worklist")}
                   title={`${agent.label}: ${count} cases`}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+                  <div className="ap-agent-node-top">
                     <span className="ap-agent-number">{agent.number}</span>
                     <span className={`ap-agent-count ${isFlagged ? "has-alerts" : ""}`}>
                       {loading ? "—" : count}
@@ -336,27 +295,25 @@ export default function Home({ userId }) {
         </div>
       </section>
 
-      {/* OPERATIONAL INTELLIGENCE */}
       <section className="ap-bottom-grid">
-        {/* LEFT: PRIORITY EXCEPTIONS */}
         <div className="ap-panel ap-exceptions-panel">
           <div className="ap-panel-header">
             <div>
-              <span className="ap-panel-eyebrow">HUMAN IN THE LOOP</span>
-              <h2>Priority exceptions</h2>
-              <p>Ranked by urgency and lowest OCR confidence</p>
+              <span className="ap-panel-eyebrow">{copy.exceptions.eyebrow}</span>
+              <h2>{copy.exceptions.title}</h2>
+              <p>{copy.exceptions.subtitle}</p>
             </div>
-            <span className="ap-count-badge">{actionableCases.length}</span>
+            <span className="ap-count-badge">{actionableCount}</span>
           </div>
 
           <div className="ap-exception-list">
             {loading ? (
-              <div className="ap-empty-state">Loading exceptions...</div>
+              <div className="ap-empty-state">{APP_COPY.common.loading}</div>
             ) : topBlockers.length === 0 ? (
               <div className="ap-empty-state">
                 <span className="ap-empty-icon">✓</span>
-                <strong>No outstanding exceptions</strong>
-                <p>No invoices currently require attention.</p>
+                <strong>{copy.exceptions.emptyTitle}</strong>
+                <p>{copy.exceptions.emptyBody}</p>
               </div>
             ) : (
               topBlockers.map((item) => (
@@ -368,25 +325,19 @@ export default function Home({ userId }) {
                 >
                   <div className="ap-exception-content">
                     <div className="ap-exception-title">
-                      <strong>{item.invoice_number || "Unnumbered"}</strong>
-                      <span
-                        className={`ap-priority ${
-                          item._priority === "High" ? "high" : "medium"
-                        }`}
-                      >
+                      <strong>{item.invoice_number || APP_COPY.common.unnumberedInvoice}</strong>
+                      <span className={`ap-priority ${item._priority === "High" ? "high" : "medium"}`}>
                         {item._priority}
                       </span>
                     </div>
                     <span className="ap-exception-supplier">
-                      {item.supplier_name || "Unknown supplier"}
+                      {item.supplier_name || APP_COPY.common.unknownSupplier}
                     </span>
-                    <span className="ap-exception-reason">
-                      {getExceptionReason(item)}
-                    </span>
+                    <span className="ap-exception-reason">{getExceptionReason(item)}</span>
                   </div>
 
                   <div className="ap-exception-right">
-                    <strong>{formatAmount(item.total_amount, item.currency)}</strong>
+                    <strong>{formatAmount(item)}</strong>
                     <span>{formatConfidence(item._confidence)}</span>
                   </div>
                 </button>
@@ -397,53 +348,46 @@ export default function Home({ userId }) {
           <button
             type="button"
             className="ap-panel-footer-link"
-            onClick={() => navigate("/worklist?filter=review")}
+            onClick={() => navigate("/approvals")}
           >
-            View all exceptions →
+            {copy.exceptions.viewAll}
           </button>
         </div>
 
-        {/* RIGHT: ROOT-CAUSE BLOCKER BREAKDOWN */}
         <div className="ap-panel ap-insights-panel">
           <div className="ap-panel-header">
             <div>
-              <span className="ap-panel-eyebrow">ROOT CAUSE ANALYSIS</span>
-              <h2>Why invoices are blocked</h2>
-              <p>Active triage & SAP verification blockers</p>
+              <span className="ap-panel-eyebrow">{copy.blockers.eyebrow}</span>
+              <h2>{copy.blockers.title}</h2>
+              <p>{copy.blockers.subtitle}</p>
             </div>
           </div>
 
           <div className="ap-insight-row">
             <div className="ap-insight-icon burgundy">PO</div>
             <div className="ap-insight-copy">
-              <strong>Missing PO number</strong>
-              <span>Cannot verify against SAP EKKO</span>
+              <strong>{copy.blockers.missingPoTitle}</strong>
+              <span>{copy.blockers.missingPoSub}</span>
             </div>
-            <strong className="ap-insight-value">
-              {loading ? "—" : blockerStats.missingPo}
-            </strong>
+            <strong className="ap-insight-value">{loading ? "—" : blockerStats.missingPo}</strong>
           </div>
 
           <div className="ap-insight-row">
             <div className="ap-insight-icon blue">%</div>
             <div className="ap-insight-copy">
-              <strong>Low extraction confidence</strong>
-              <span>Scored below 75% triage threshold</span>
+              <strong>{copy.blockers.lowConfTitle}</strong>
+              <span>{copy.blockers.lowConfSub}</span>
             </div>
-            <strong className="ap-insight-value">
-              {loading ? "—" : blockerStats.lowConfidence}
-            </strong>
+            <strong className="ap-insight-value">{loading ? "—" : blockerStats.lowConfidence}</strong>
           </div>
 
           <div className="ap-insight-row">
             <div className="ap-insight-icon green">▤</div>
             <div className="ap-insight-copy">
-              <strong>Missing required fields</strong>
-              <span>Date, currency, or company code absent</span>
+              <strong>{copy.blockers.missingFieldsTitle}</strong>
+              <span>{copy.blockers.missingFieldsSub}</span>
             </div>
-            <strong className="ap-insight-value">
-              {loading ? "—" : blockerStats.missingFields}
-            </strong>
+            <strong className="ap-insight-value">{loading ? "—" : blockerStats.missingFields}</strong>
           </div>
 
           <button
@@ -451,7 +395,7 @@ export default function Home({ userId }) {
             className="ap-sap-button"
             onClick={() => navigate("/worklist")}
           >
-            Go to invoice queue →
+            {copy.blockers.goToQueue}
           </button>
         </div>
       </section>

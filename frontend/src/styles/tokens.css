@@ -1,0 +1,32 @@
+/* ==========================================================================
+   Centralized Design System Tokens
+   Typography Scale, Palette, Elevation Borders & Spacing
+   Dynamic brand colors (--nfl-red, --nfl-red-hover) can be overridden at
+   runtime from GET /config/client via src/lib/clientConfig.js.
+   ========================================================================== */
+
+:root {
+  /* Font Family */
+  --type-font: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Unified Typography Scale (7 coherent steps on 14px root) */
+  --type-title: 1.75rem;     /* 24.5px — Page Hero & Modal Display Titles */
+  --type-metric: 1.55rem;    /* 21.7px — Big KPI Numbers */
+  --type-heading: 1.15rem;   /* 16.1px — Section & Card Headings */
+  --type-sub: 0.95rem;       /* 13.3px — Card Subtitles, Prominent Labels */
+  --type-body: 0.875rem;     /* 12.25px — Standard UI Copy, Inputs, Buttons, Table Cells */
+  --type-caption: 0.78rem;   /* 10.9px — Metadata, Table Headers, Badges, Hints */
+  --type-micro: 0.7rem;      /* 9.8px — Compact Status Chips & Timestamps */
+
+  /* Radii & Elevation Borders */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --surface-border: #cbd5e1;
+  --surface-border-subtle: #e2e8f0;
+  --surface-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --surface-shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --surface-shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.16);
+}

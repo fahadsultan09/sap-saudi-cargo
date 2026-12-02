@@ -1,0 +1,46 @@
+{
+    "name": "National Foods Limited",
+    "countryCode": "PK",
+    "branding": {
+        "appTitle": "National Foods",
+        "appSubtitle": "AUTONOMOUS INVOICE INTELLIGENCE",
+        "markText": "NF",
+        "logo": "national-foods-logo.svg",
+        "colors": {
+            "brand": "#C8102E",
+            "brandDark": "#A50D24",
+            "brandLight": "#FCA5A5",
+            "brandSoft": "#FEF2F2"
+        }
+    },
+    "identity": {
+        "provider": "oidc",
+        "issuer": "http://localhost:8180/realms/national-foods",
+        "clientId": "ap-gateway",
+        "rolesClaim": "realm_access.roles",
+        "roleMap": {
+            "AP_PROCESSOR": "AP_PROCESSOR",
+            "AP_APPROVER": "AP_APPROVER",
+            "FINANCE_MANAGER": "FINANCE_MANAGER",
+            "ADMIN": "ADMIN"
+        }
+    },
+    "roles": [
+        {
+            "id": "FINANCE_MANAGER",
+            "label": "Finance Manager"
+        },
+        {
+            "id": "AP_APPROVER",
+            "label": "AP Approver"
+        },
+        {
+            "id": "AP_PROCESSOR",
+            "label": "AP Processor"
+        },
+        {
+            "id": "ADMIN",
+            "label": "Administrator"
+        }
+    ]
+}

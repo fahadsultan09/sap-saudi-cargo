@@ -1,143 +1,225 @@
 import React, { useMemo, useState } from "react";
-import DataTable from "../components/DataTable";
+import { useSearchParams } from "react-router-dom";
+import DataTable from "../components/Datatable";
 import SearchInput from "../components/ui/SearchInput";
-import ToggleGroup from "../components/ui/ToggleGroup";
 import FilterCard from "../components/ui/FilterCard";
-import DropdownButton from "../components/ui/DropdownButton";
 import TableToolbar from "../components/ui/TableToolbar";
+import ToggleGroup from "../components/ui/ToggleGroup";
 import useList from "../hooks/useList";
 import useDebounce from "../hooks/useDebounce";
-import { buildSummaryCards } from "../lib/summary";
-import { SCOPE_OPTIONS, STATUS_OPTIONS, VIEW_OPTIONS } from "../data/options";
+import { STATUS_OPTIONS } from "../data/options";
+import { ACTIONABLE_STATUSES, CLEARED_STATUSES, formatStatus } from "../constants/statuses";
 import { LIST_REFRESH_MS } from "../lib/constants";
+import { APP_COPY } from "../locales/en";
 import "../reference-portal.css";
 
-// One screen for every list. Text, columns, endpoint and fixed filters come from `config`.
-// Search, Open/Closed and paging are sent to the API as query params, so the server does the filtering.
-export default function Worklist({ config, userId, showToast }) {
-    const [searchText, setSearchText] = useState("");
-    const [scope, setScope] = useState("Team");
-    const [statusFilter, setStatusFilter] = useState("open");
-    const [viewMode, setViewMode] = useState("table");
-    const [page, setPage] = useState({ offset: 0, limit: config.pageSize });
+function exportRowsToCsv(rows, filename) {
+  const headers = ["Invoice", "Supplier", "Amount", "PO Number", "Company Code", "Source", "Status"];
+  const escape = (v) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [
+    headers.join(","),
+    ...rows.map((r) =>
+      [r.invoiceNo, r.vendor, r.amount, r.po, r.station, r.source, formatStatus(r.status)]
+        .map(escape)
+        .join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
-    const q = useDebounce(searchText.trim(), 300);
+export default function Worklist({ config, showToast }) {
+  const [searchParams] = useSearchParams();
+  const initialFilter = searchParams.get("filter");
+  const initialStatus =
+    config.defaultStatusFilter ||
+    (initialFilter === "cleared" ? "closed" : "open");
 
-    // Query string for the table: fixed filters + status group + search + paging.
-    const listParams = useMemo(
-        () => ({
-            ...config.params,
-            state: statusFilter, // "open" or "closed"; the server knows which statuses each one means
-            ...(q ? { q } : {}),
-            limit: page.limit,
-            offset: page.offset,
-        }),
-        [config, statusFilter, q, page.limit, page.offset]
-    );
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [onlyReviewFilter, setOnlyReviewFilter] = useState(initialFilter === "review");
+  const [page, setPage] = useState({ offset: 0, limit: config.pageSize });
 
-    const list = useList({
-        endpoint: config.endpoint,
-        params: listParams,
-        select: config.select,
-        userId,
-        refreshMs: LIST_REFRESH_MS,
-    });
+  const q = useDebounce(searchText.trim(), 300);
 
-    // Second request for the summary cards and the header count. It ignores search, status and paging.
-    // Cards cover the newest `overviewLimit` items only. A dedicated count endpoint would be exact.
-    const overview = useList({
-        endpoint: config.endpoint,
-        params: { ...config.params, limit: config.overviewLimit ?? 200 },
-        select: config.select,
-        userId,
-        refreshMs: LIST_REFRESH_MS,
-    });
-
-    const rows = useMemo(() => list.items.map(config.toRow), [list.items, config]);
-    const overviewRows = useMemo(() => overview.items.map(config.toRow), [overview.items, config]);
-
-    const columns = useMemo(
-        () => config.columns.map((c) => (config.hiddenColumns?.includes(c.key) ? { ...c, hidden: true } : c)),
-        [config]
-    );
-
-    const cards = buildSummaryCards(config.summaryCards, overviewRows, {
-        itemLabel: config.itemLabel,
-        total: overview.total,
-    });
-
-    // Any change to search or status goes back to the first page in the same update,
-    // so the API is not called once with the old offset.
-    function changeSearch(value) {
-        setSearchText(value);
-        setPage((p) => ({ ...p, offset: 0 }));
+  const listParams = useMemo(() => {
+    const p = {
+      ...config.params,
+      ...(q ? { q } : {}),
+      limit: page.limit,
+      offset: page.offset,
+    };
+    if (!config.hideStatusToggle) {
+      if (onlyReviewFilter) {
+        p.status = ACTIONABLE_STATUSES.join(",");
+      } else if (initialFilter === "cleared" && statusFilter === "closed") {
+        p.status = CLEARED_STATUSES.join(",");
+      } else {
+        p.state = statusFilter;
+      }
     }
-    function changeStatus(value) {
-        setStatusFilter(value);
-        setPage((p) => ({ ...p, offset: 0 }));
+    return p;
+  }, [config, statusFilter, onlyReviewFilter, initialFilter, q, page.limit, page.offset]);
+
+  const list = useList({
+    endpoint: config.endpoint,
+    params: listParams,
+    refreshMs: LIST_REFRESH_MS,
+  });
+
+  // Lightweight aggregate stats for summary cards (no 200-row JSON blob fetch).
+  const statsQuery = useList({
+    endpoint: "/api/v1/cases/stats",
+    params: config.statsParams !== undefined ? config.statsParams : config.params,
+    refreshMs: LIST_REFRESH_MS,
+    select: (d) => (d ? [d] : []),
+  });
+  const stats = statsQuery.raw;
+
+  const rows = useMemo(() => list.items.map(config.toRow), [list.items, config]);
+  const columns = useMemo(
+    () => config.columns.map((c) => (config.hiddenColumns?.includes(c.key) ? { ...c, hidden: true } : c)),
+    [config]
+  );
+
+  const totalCount = stats?.total ?? list.total ?? 0;
+  const reviewCount = stats?.needs_attention ?? 0;
+  const processingCount = stats?.processing ?? 0;
+  const supplierCount = stats?.distinct_suppliers ?? 0;
+  const entityCount = stats?.distinct_company_codes ?? 0;
+
+  const cards = [
+    {
+      id: "entity",
+      icon: "🏭",
+      title: "Company Codes",
+      value: entityCount,
+      unit: entityCount === 1 ? "entity" : "entities",
+      sub: "Distinct entities in queue",
+    },
+    {
+      id: "vendor",
+      icon: "🏢",
+      title: "By Supplier",
+      value: supplierCount,
+      unit: supplierCount === 1 ? "supplier" : "suppliers",
+      sub: "Unique vendors tracked",
+    },
+    {
+      id: "processing",
+      icon: "◷",
+      title: "In Pipeline",
+      value: processingCount,
+      unit: processingCount === 1 ? "case" : "cases",
+      sub: "Currently executing agents",
+    },
+    {
+      id: "review",
+      icon: "☑",
+      title: "Need Review",
+      value: reviewCount,
+      unit: reviewCount === 1 ? "case" : "cases",
+      sub: "Requires review or approval",
+      arrow: "→",
+      onClick: config.hideStatusToggle
+        ? undefined
+        : () => {
+            setOnlyReviewFilter(true);
+            setStatusFilter("open");
+            setPage((p) => ({ ...p, offset: 0 }));
+          },
+    },
+  ];
+
+  function changeSearch(value) {
+    setSearchText(value);
+    setPage((p) => ({ ...p, offset: 0 }));
+  }
+
+  function changeStatus(value) {
+    setOnlyReviewFilter(false);
+    setStatusFilter(value);
+    setPage((p) => ({ ...p, offset: 0 }));
+  }
+
+  function handleExport() {
+    if (!rows.length) {
+      showToast?.(APP_COPY.worklist.exportEmptyToast);
+      return;
     }
+    exportRowsToCsv(rows, `${config.key || "worklist"}-${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast?.(APP_COPY.worklist.exportDoneToast);
+  }
 
-    const cardActions = { showOpen: () => changeStatus("open") };
-    const noun = config.itemLabel.toLowerCase();
-    const error = list.error || overview.error;
+  const noun = config.itemLabel.toLowerCase();
+  const error = list.error || statsQuery.error;
 
-    return (
-        <div className="ref-worklist-view">
-            <section className="ref-worklist-hero">
-                <div className="ref-worklist-top">
-                    <div className="ref-worklist-title-row">
-                        <h1 className="ref-worklist-title">{config.title}</h1>
-                        <span className="ref-worklist-badge">
-                            <span>{config.itemLabel} {overview.total}</span>
-                        </span>
-                    </div>
+  return (
+    <div className="ref-worklist-view">
+      <section className="ref-worklist-hero">
+        <div className="ref-worklist-top">
+          <div className="ref-worklist-title-row">
+            <h1 className="ref-worklist-title">{config.title}</h1>
+            <span className="ref-worklist-badge">
+              <span>{config.itemLabel} {totalCount}</span>
+            </span>
+          </div>
 
-                    <div className="ref-worklist-actions">
-                        <ToggleGroup options={SCOPE_OPTIONS} value={scope} onChange={setScope} />
-                        <button type="button" className="ref-btn-export" onClick={() => showToast?.(config.exportMessage)}>
-                            Export to Excel
-                        </button>
-                    </div>
-                </div>
-
-                <div className="ref-filter-cards">
-                    {cards.map((c) => (
-                        <FilterCard key={c.id} {...c} onClick={c.action ? cardActions[c.action] : undefined} />
-                    ))}
-                </div>
-            </section>
-
-            <TableToolbar
-                left={
-                    <>
-                        <SearchInput value={searchText} onChange={changeSearch} placeholder={config.searchPlaceholder} />
-                        <DropdownButton label="All time" />
-                    </>
-                }
-                right={
-                    <>
-                        <ToggleGroup outlined options={STATUS_OPTIONS} value={statusFilter} onChange={changeStatus} />
-                        <ToggleGroup outlined options={VIEW_OPTIONS} value={viewMode} onChange={setViewMode} />
-                    </>
-                }
-            />
-
-            {error && <p style={{ color: "#b91c1c", padding: "0.5rem 1rem" }}>{error}</p>}
-
-            <DataTable
-                columns={columns}
-                rows={rows}
-                rowKey="id"
-                loading={list.loading}
-                loadingText={`Loading ${noun}...`}
-                emptyText={`No ${noun} found for this filter.`}
-                selectable
-                pagination
-                offset={page.offset}
-                limit={page.limit}
-                total={list.total}
-                onPageChange={setPage}
-            />
+          <div className="ref-worklist-actions">
+            <button type="button" className="ref-btn-export" onClick={handleExport}>
+              {APP_COPY.worklist.exportCsv}
+            </button>
+          </div>
         </div>
-    );
+
+        {config.subtitle && (
+          <p className="ref-worklist-sub">{config.subtitle}</p>
+        )}
+
+        <div className="ref-filter-cards">
+          {cards.map((c) => (
+            <FilterCard key={c.id} {...c} />
+          ))}
+        </div>
+      </section>
+
+      <TableToolbar
+        left={
+          <SearchInput value={searchText} onChange={changeSearch} placeholder={config.searchPlaceholder} />
+        }
+        right={
+          !config.hideStatusToggle ? (
+            <ToggleGroup outlined options={STATUS_OPTIONS} value={statusFilter} onChange={changeStatus} />
+          ) : null
+        }
+      />
+
+      {error && <p className="ref-error-inline">{error}</p>}
+
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey="id"
+        loading={list.loading}
+        loadingText={`Loading ${noun}...`}
+        emptyText={`No ${noun} found for this filter.`}
+        selectable
+        pagination
+        offset={page.offset}
+        limit={page.limit}
+        total={list.total}
+        onPageChange={setPage}
+      />
+    </div>
+  );
 }

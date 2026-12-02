@@ -1,6 +1,8 @@
 """Callback history recovery must never exchange a one-use authorization code twice."""
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,8 +11,9 @@ from fastapi.testclient import TestClient
 
 from app.auth import dependencies, routes
 from app.auth.provider import LoginRequest, Principal, TokenSet
-from app.auth.sessions import MemorySessionStore
+from app.auth.sessions import MemorySessionStore, SqliteSessionStore
 from app.core.errors import NotSignedIn
+from app.gateway.frontend import mount_frontend
 
 
 class Provider:
@@ -64,7 +67,7 @@ class CallbackHistoryTests(unittest.TestCase):
         self.client.get(url)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertIn('window.location.replace("/#/dashboard")', response.text)
+        self.assertIn('window.location.replace("/")', response.text)
         self.assertNotIn("could not be completed", response.text)
         self.assertEqual(self.provider.exchanges, 1)
 
@@ -95,6 +98,57 @@ class CallbackHistoryTests(unittest.TestCase):
         body = response.body.decode()
         self.assertNotIn('<script>alert', body)
         self.assertIn("\\u003c", body)
+
+    def test_callback_handles_provider_error_param(self):
+        response = self.client.get("/auth/callback?error=access_denied")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("could not be completed", response.text)
+
+    def test_auth_me_returns_primary_role_and_label(self):
+        self.login_request("/")
+        self.client.get("/auth/callback?state=test-state&code=single-use")
+        me = self.client.get("/auth/me")
+        self.assertEqual(me.status_code, 200)
+        data = me.json()
+        self.assertEqual(data["userId"], "processor")
+        self.assertEqual(data["role"], "AP_PROCESSOR")
+        self.assertEqual(data["authMode"], "keycloak")
+
+
+class SqliteSessionAndSpaTests(unittest.TestCase):
+    def test_sqlite_session_store_persists_across_instances(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "sessions.sqlite3"
+            store1 = SqliteSessionStore(db)
+            req = LoginRequest("s1", "n1", "v1", "/worklist")
+            store1.save_login(req)
+            store2 = SqliteSessionStore(db)
+            taken = store2.take_login("s1")
+            self.assertEqual(taken, req)
+            self.assertIsNone(store2.take_login("s1"))
+
+            sess = store1.create(
+                TokenSet("access-1", time.time() + 3600, "refresh-1"),
+                Principal("faizan", "Faizan", "faizan@nfoods.com", ("AP_PROCESSOR",)),
+            )
+            loaded = store2.get(sess.id)
+            self.assertIsNotNone(loaded)
+            self.assertEqual(loaded.principal.user_id, "faizan")
+            self.assertEqual(loaded.principal.roles, ("AP_PROCESSOR",))
+
+    def test_spa_fallback_serves_index_html_for_client_routes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            (dist / "index.html").write_text("<html><body>SPA</body></html>", encoding="utf-8")
+            (dist / "assets").mkdir()
+            (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+            app = FastAPI()
+            mount_frontend(app, SimpleNamespace(frontend_dir=dist, frontend_url=None))
+            client = TestClient(app)
+            self.assertEqual(client.get("/cases/abc-123").text, "<html><body>SPA</body></html>")
+            self.assertEqual(client.get("/assets/app.js").status_code, 200)
+            self.assertEqual(client.get("/assets/missing.js").status_code, 404)
+            self.assertEqual(client.get("/api/v1/missing").status_code, 404)
 
 
 if __name__ == "__main__":

@@ -255,6 +255,75 @@ def health():
     return {"status": "ok", "service": "ap-core", "version": "0.1.0"}
 
 
+@app.get("/api/v1/cases/stats", dependencies=[Depends(service_auth)])
+def case_stats(request: Request):
+    """Lightweight aggregated counts for Dashboard, Worklist, and sidebar badges."""
+    where, args = build_case_filters(request.query_params)
+    with connect() as c:
+        status_rows = c.execute(
+            f"SELECT status, COUNT(*) AS cnt FROM cases {where} GROUP BY status",
+            args,
+        ).fetchall()
+        by_status = {r["status"]: r["cnt"] for r in status_rows}
+        agg = c.execute(
+            f"""
+            SELECT
+                COUNT(*) AS total,
+                COUNT(DISTINCT NULLIF(TRIM(supplier_name), '')) AS distinct_suppliers,
+                COUNT(DISTINCT NULLIF(TRIM(company_code), '')) AS distinct_company_codes,
+                AVG(CASE
+                    WHEN json_type(validation_json, '$.confidence') IN ('real', 'integer')
+                    THEN CAST(json_extract(validation_json, '$.confidence') AS REAL)
+                END) AS avg_confidence,
+                SUM(CASE
+                    WHEN status IN ('NEEDS_REVIEW','RETURNED','PROCESSING_ERROR','READY_FOR_APPROVAL','PENDING_APPROVAL')
+                     AND (po_number IS NULL OR TRIM(po_number) = '' OR json_extract(validation_json, '$.checks.po') = 'UNKNOWN')
+                    THEN 1 ELSE 0
+                END) AS missing_po,
+                SUM(CASE
+                    WHEN status IN ('NEEDS_REVIEW','RETURNED','PROCESSING_ERROR','READY_FOR_APPROVAL','PENDING_APPROVAL')
+                     AND json_type(validation_json, '$.confidence') IN ('real', 'integer')
+                     AND CAST(json_extract(validation_json, '$.confidence') AS REAL) < 0.75
+                    THEN 1 ELSE 0
+                END) AS low_confidence,
+                SUM(CASE
+                    WHEN status IN ('NEEDS_REVIEW','RETURNED','PROCESSING_ERROR','READY_FOR_APPROVAL','PENDING_APPROVAL')
+                     AND COALESCE(json_array_length(json_extract(validation_json, '$.missing_fields')), 0) > 0
+                    THEN 1 ELSE 0
+                END) AS missing_fields_count
+            FROM cases {where}
+            """,
+            args,
+        ).fetchone()
+
+    attention_statuses = (
+        "NEEDS_REVIEW",
+        "RETURNED",
+        "PROCESSING_ERROR",
+        "READY_FOR_APPROVAL",
+        "PENDING_APPROVAL",
+    )
+    processing_statuses = ("RECEIVED", "PROCESSING")
+    cleared_statuses = ("APPROVED", "POSTING", "POSTED", "POSTING_ERROR")
+
+    return {
+        "total": agg["total"] or 0,
+        "by_status": by_status,
+        "needs_attention": sum(by_status.get(s, 0) for s in attention_statuses),
+        "processing": sum(by_status.get(s, 0) for s in processing_statuses),
+        "cleared": sum(by_status.get(s, 0) for s in cleared_statuses),
+        "rejected": by_status.get("REJECTED", 0),
+        "avg_confidence": float(agg["avg_confidence"]) if agg["avg_confidence"] is not None else None,
+        "distinct_suppliers": agg["distinct_suppliers"] or 0,
+        "distinct_company_codes": agg["distinct_company_codes"] or 0,
+        "blockers": {
+            "missing_po": agg["missing_po"] or 0,
+            "low_confidence": agg["low_confidence"] or 0,
+            "missing_fields": agg["missing_fields_count"] or 0,
+        },
+    }
+
+
 @app.get("/api/v1/cases/search", dependencies=[Depends(service_auth)])
 def search_cases(
     request: Request,

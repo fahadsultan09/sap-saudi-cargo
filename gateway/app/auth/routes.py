@@ -66,8 +66,15 @@ async def login(provider: Provider, sessions: Sessions, returnTo: str = "/") -> 
 
 @router.get("/callback", response_model=None)
 async def callback(
-    http_request: Request, provider: Provider, sessions: Sessions, state: str = "", code: str = ""
+    http_request: Request,
+    provider: Provider,
+    sessions: Sessions,
+    state: str = "",
+    code: str = "",
+    error: str = "",
 ) -> Response:
+    if error:
+        return HTMLResponse(SIGN_IN_FAILED_PAGE, status_code=400, headers=AUTH_RESPONSE_HEADERS)
     request = sessions.take_login(state)
     if request is None:
         # Back/reload can revisit an already-consumed callback. Never exchange its code again.
@@ -76,7 +83,7 @@ async def callback(
             await current_session(http_request)
         except NotSignedIn:
             return RedirectResponse("/auth/login", 303, headers=AUTH_RESPONSE_HEADERS)
-        return finish_sign_in("/#/dashboard")
+        return finish_sign_in("/")
     if not code:
         return HTMLResponse(SIGN_IN_FAILED_PAGE, status_code=400, headers=AUTH_RESPONSE_HEADERS)
     try:
@@ -112,11 +119,24 @@ async def logout(http_request: Request, provider: Provider, sessions: Sessions) 
 
 
 @router.get("/me")
-async def me(session: Annotated[Session, Depends(current_session)]) -> dict[str, object]:
+async def me(
+    http_request: Request,
+    session: Annotated[Session, Depends(current_session)],
+) -> dict[str, object]:
     user = session.principal
+    profile = getattr(http_request.app.state, "profile", None)
+    primary_role = profile.primary_role(user.roles) if profile else (user.roles[0] if user.roles else None)
+    role_label = (
+        next((r.label for r in profile.roles if r.id == primary_role), primary_role)
+        if profile
+        else primary_role
+    )
     return {
         "userId": user.user_id,
         "name": user.name,
         "email": user.email,
         "roles": list(user.roles),
+        "role": primary_role or "",
+        "roleLabel": role_label or "",
+        "authMode": "keycloak",
     }

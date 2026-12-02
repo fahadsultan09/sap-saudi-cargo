@@ -1,9 +1,9 @@
 import invoice from "./invoice";
 import creditNote from "./creditNote";
+import reviewQueue from "./reviewQueue";
 
-// The key here is the `kind` prop on <Desk kind="..." />.
-// To add a new list, import its config and add one line.
 export const WORKLISTS = {
-    invoice,
-    credit_note: creditNote,
+  invoice,
+  credit_note: creditNote,
+  review_queue: reviewQueue,
 };
