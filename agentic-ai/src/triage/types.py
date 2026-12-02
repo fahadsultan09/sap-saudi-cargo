@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class DocumentType(str, Enum):
     """Values match the shared DocumentKind values exactly."""
+
     INVOICE = "invoice"
     CREDIT_NOTE = "credit_note"
     PAYMENT_ADVICE = "payment_advice"

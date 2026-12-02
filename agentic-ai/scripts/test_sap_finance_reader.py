@@ -1,4 +1,3 @@
-
 from pprint import pprint
 
 from src.integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
@@ -22,4 +21,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    

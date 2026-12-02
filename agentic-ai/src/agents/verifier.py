@@ -30,15 +30,29 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value).strip()
 
 
-def _result(status: str, reasons: list[str] | None = None, missing: list[str] | None = None,
-            **details: Any) -> dict[str, Any]:
-    return {"status": status, "reason_codes": reasons or [], "missing_evidence": missing or [], "details": details}
+def _result(
+    status: str,
+    reasons: list[str] | None = None,
+    missing: list[str] | None = None,
+    **details: Any,
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "reason_codes": reasons or [],
+        "missing_evidence": missing or [],
+        "details": details,
+    }
 
 
 def _sap_failure(exc: Exception) -> dict[str, Any]:
     """A SAP read that failed is UNKNOWN (never PASS). Reader errors carry a stable `kind`."""
     kind = getattr(exc, "kind", None) or "SAP_READ_FAILED"
-    return _result("UNKNOWN", [kind], ["sap_data"], error=str(exc) if getattr(exc, "kind", None) else type(exc).__name__)
+    return _result(
+        "UNKNOWN",
+        [kind],
+        ["sap_data"],
+        error=str(exc) if getattr(exc, "kind", None) else type(exc).__name__,
+    )
 
 
 # Short phrases for the messages shown on the review screen.
@@ -80,12 +94,25 @@ def _why(check: dict[str, Any]) -> str:
     return "missing " + ", ".join(missing) if missing else "no reason given"
 
 
-def _step(step: str, label: str, status: str, message: str, reasons: list[str] | None = None,
-          details: dict[str, Any] | None = None) -> dict[str, Any]:
+def _step(
+    step: str,
+    label: str,
+    status: str,
+    message: str,
+    reasons: list[str] | None = None,
+    details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """One screen step. `success` is the tick (PASS or not applicable); `ran` = the step reached a verdict."""
-    return {"step": step, "label": label, "ran": status in {PASS, FAIL, "NOT_APPLICABLE"},
-            "success": status in {PASS, "NOT_APPLICABLE"}, "status": status, "message": message,
-            "reason_codes": reasons or [], "details": details or {}}
+    return {
+        "step": step,
+        "label": label,
+        "ran": status in {PASS, FAIL, "NOT_APPLICABLE"},
+        "success": status in {PASS, "NOT_APPLICABLE"},
+        "status": status,
+        "message": message,
+        "reason_codes": reasons or [],
+        "details": details or {},
+    }
 
 
 def _reason_sentence(check: dict[str, Any]) -> str | None:
@@ -106,7 +133,9 @@ def _problem(check: dict[str, Any], failed: bool) -> str:
     return say("STEP_GENERIC_NOT_CHECKED", "Not checked: {reason}.", reason=_why(check))
 
 
-def _step_from_check(step: str, label: str, check: dict[str, Any], ok: str, na: str = "") -> dict[str, Any]:
+def _step_from_check(
+    step: str, label: str, check: dict[str, Any], ok: str, na: str = ""
+) -> dict[str, Any]:
     status = check["status"]
     if status == PASS:
         message = ok
@@ -126,7 +155,10 @@ class SAPReadOnlyPort(Protocol):
       find_supplier_invoices(invoicing_party, reference) -> list[dict]   (duplicate check)
     and, inside the PO context: `service_lines` (line check) and `service_entry_sheets` (SES check).
     """
-    def get_purchase_order_context(self, po_number: str, supplier_id: str | None = None) -> dict[str, Any] | None: ...
+
+    def get_purchase_order_context(
+        self, po_number: str, supplier_id: str | None = None
+    ) -> dict[str, Any] | None: ...
 
 
 class VerifierMatchingAgent:
@@ -140,6 +172,7 @@ class VerifierMatchingAgent:
     Output follows the shared status vocabulary: `status` = did the step run (completed), `result` =
     what the check decided (PASS | FAIL | UNKNOWN). `match_status` repeats `result` for older readers.
     """
+
     name = "VERIFIER"
 
     def __init__(self, sap_reader: SAPReadOnlyPort | None = None):
@@ -151,28 +184,51 @@ class VerifierMatchingAgent:
         return _decimal(getattr(config, "amount_tolerance", None)) or DEFAULT_TOLERANCE
 
     # ------------------------------------------------------------------ entry point
-    def run(self, invoice: dict[str, Any], sap_observation: dict[str, Any] | None = None) -> dict[str, Any]:
+    def run(
+        self, invoice: dict[str, Any], sap_observation: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         po_number = _text(invoice.get("po_number"))
         if not po_number:
             reason = ["PO_NUMBER_MISSING"]
             # DISABLED for now (duplicate check): add "duplicate" back to this list to switch it on again.
-            checks = {name: _result(UNKNOWN, reason, ["po_number"]) for name in ("po", "lines", "ses")}
-            return self._output(UNKNOWN, reason, ["po_number"], po_number, [], checks, po_state="no_number")
+            checks = {
+                name: _result(UNKNOWN, reason, ["po_number"])
+                for name in ("po", "lines", "ses")
+            }
+            return self._output(
+                UNKNOWN,
+                reason,
+                ["po_number"],
+                po_number,
+                [],
+                checks,
+                po_state="no_number",
+            )
 
         observation, failure = sap_observation, None
         asked_reader = observation is None and self.sap_reader is not None
         if observation is None and self.sap_reader is not None:
             try:
-                observation = self.sap_reader.get_purchase_order_context(po_number, invoice.get("supplier_id"))
-            except Exception as exc:  # noqa: BLE001 - any SAP read failure must degrade to UNKNOWN
+                observation = self.sap_reader.get_purchase_order_context(
+                    po_number, invoice.get("supplier_id")
+                )
+            except (
+                Exception
+            ) as exc:  # noqa: BLE001 - any SAP read failure must degrade to UNKNOWN
                 failure = _sap_failure(exc)
         if failure is not None:
-            return self._without_context(po_number, failure["reason_codes"], failure["missing_evidence"], failure)
+            return self._without_context(
+                po_number, failure["reason_codes"], failure["missing_evidence"], failure
+            )
         if not observation and asked_reader:
             # SAP answered and has no such PO: that is a finding, not missing evidence.
-            return self._without_context(po_number, ["PO_NOT_FOUND_IN_SAP"], [], po_state="not_found")
+            return self._without_context(
+                po_number, ["PO_NOT_FOUND_IN_SAP"], [], po_state="not_found"
+            )
         if not observation:
-            return self._without_context(po_number, ["SAP_PO_CONTEXT_UNAVAILABLE"], ["read_only_sap_po_context"])
+            return self._without_context(
+                po_number, ["SAP_PO_CONTEXT_UNAVAILABLE"], ["read_only_sap_po_context"]
+            )
 
         checks = {
             "po": self._check_header(invoice, observation),
@@ -181,7 +237,9 @@ class VerifierMatchingAgent:
             # DISABLED for now (duplicate check): the SAP search for an existing invoice is not run.
             # "duplicate": self._check_duplicate(invoice, observation),
         }
-        counted = [c["status"] for c in checks.values() if c["status"] not in NOT_COUNTED]
+        counted = [
+            c["status"] for c in checks.values() if c["status"] not in NOT_COUNTED
+        ]
         result = FAIL if FAIL in counted else UNKNOWN if UNKNOWN in counted else PASS
 
         header = checks["po"]
@@ -191,26 +249,52 @@ class VerifierMatchingAgent:
         missing: list[str] = []
         for check in checks.values():
             missing += [m for m in check["missing_evidence"] if m not in missing]
-        evidence = [{
-            "source": observation.get("source", "SAP_READ_ONLY_OBSERVATION"),
-            "po_number": po_number,
-            "fetched_at": observation.get("fetched_at"),
-            "snapshot_hash": observation.get("snapshot_hash"),
-        }]
+        evidence = [
+            {
+                "source": observation.get("source", "SAP_READ_ONLY_OBSERVATION"),
+                "po_number": po_number,
+                "fetched_at": observation.get("fetched_at"),
+                "snapshot_hash": observation.get("snapshot_hash"),
+            }
+        ]
         return self._output(result, reasons, missing, po_number, evidence, checks)
 
-    def _without_context(self, po_number: str, reasons: list[str], missing: list[str],
-                         failure: dict[str, Any] | None = None, po_state: str = "unavailable") -> dict[str, Any]:
+    def _without_context(
+        self,
+        po_number: str,
+        reasons: list[str],
+        missing: list[str],
+        failure: dict[str, Any] | None = None,
+        po_state: str = "unavailable",
+    ) -> dict[str, Any]:
         # DISABLED for now (duplicate check): add "duplicate" back to this list to switch it on again.
-        checks = {name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses")}
+        checks = {
+            name: _result(UNKNOWN, reasons, missing) for name in ("po", "lines", "ses")
+        }
         not_found = po_state == "not_found"
-        checks["po"] = failure or _result(FAIL if not_found else UNKNOWN, reasons, missing)
-        return self._output(FAIL if not_found else UNKNOWN, reasons, missing, po_number, [], checks,
-                            po_state="error" if failure else po_state)
+        checks["po"] = failure or _result(
+            FAIL if not_found else UNKNOWN, reasons, missing
+        )
+        return self._output(
+            FAIL if not_found else UNKNOWN,
+            reasons,
+            missing,
+            po_number,
+            [],
+            checks,
+            po_state="error" if failure else po_state,
+        )
 
-    def _output(self, result: str, reason_codes: list[str], missing: list[str], po_number: str,
-                evidence: list[dict[str, Any]], checks: dict[str, dict[str, Any]],
-                po_state: str = "found") -> dict[str, Any]:
+    def _output(
+        self,
+        result: str,
+        reason_codes: list[str],
+        missing: list[str],
+        po_number: str,
+        evidence: list[dict[str, Any]],
+        checks: dict[str, dict[str, Any]],
+        po_state: str = "found",
+    ) -> dict[str, Any]:
         return {
             "agent": self.name,
             "status": COMPLETED,
@@ -219,7 +303,9 @@ class VerifierMatchingAgent:
             "decision_class": "DETERMINISTIC",
             "reason_codes": reason_codes,
             "missing_evidence": missing,
-            "recommendation": "continue_to_other_checks" if result == PASS else "manual_review",
+            "recommendation": (
+                "continue_to_other_checks" if result == PASS else "manual_review"
+            ),
             "evidence": evidence,
             "po_number": po_number,
             # True: live SAP returned the PO. False: SAP answered and has no such PO. None: not known
@@ -231,7 +317,9 @@ class VerifierMatchingAgent:
         }
 
     # ------------------------------------------------------------------ steps for the review screen
-    def _steps(self, po_number: str, checks: dict[str, dict[str, Any]], po_state: str) -> list[dict[str, Any]]:
+    def _steps(
+        self, po_number: str, checks: dict[str, dict[str, Any]], po_state: str
+    ) -> list[dict[str, Any]]:
         """Every screen step with a boolean `success`, in screen order. po_state: found | not_found |
         no_number | unavailable | error."""
         po, lines, ses = (checks[name] for name in ("po", "lines", "ses"))
@@ -252,52 +340,159 @@ class VerifierMatchingAgent:
         #                say("STEP_FIRST_APPROVAL_NOT_IMPLEMENTED", "The approval matrix is not connected yet."))]
         steps: list[dict[str, Any]] = []
         if po_state == "found":
-            steps += [_step("po_lookup", label["po_lookup"], PASS,
-                            say("STEP_PO_FOUND", "PO {po_number} found in SAP.", po_number=po_number)),
-                      _step("po_request", label["po_request"], PASS,
-                            say("STEP_PO_REQUEST_NOT_NEEDED", "No request to the Operations department is needed."))]
+            steps += [
+                _step(
+                    "po_lookup",
+                    label["po_lookup"],
+                    PASS,
+                    say(
+                        "STEP_PO_FOUND",
+                        "PO {po_number} found in SAP.",
+                        po_number=po_number,
+                    ),
+                ),
+                _step(
+                    "po_request",
+                    label["po_request"],
+                    PASS,
+                    say(
+                        "STEP_PO_REQUEST_NOT_NEEDED",
+                        "No request to the Operations department is needed.",
+                    ),
+                ),
+            ]
         elif po_state == "not_found":
-            steps += [_step("po_lookup", label["po_lookup"], FAIL,
-                            say("STEP_PO_NOT_FOUND", "PO {po_number} was not found in SAP.", po_number=po_number),
-                            ["PO_NOT_FOUND_IN_SAP"]),
-                      _step("po_request", label["po_request"], FAIL,
-                            say("STEP_PO_REQUEST_NEEDED",
-                                "The PO is not in SAP: a request to the Operations department is needed."))]
+            steps += [
+                _step(
+                    "po_lookup",
+                    label["po_lookup"],
+                    FAIL,
+                    say(
+                        "STEP_PO_NOT_FOUND",
+                        "PO {po_number} was not found in SAP.",
+                        po_number=po_number,
+                    ),
+                    ["PO_NOT_FOUND_IN_SAP"],
+                ),
+                _step(
+                    "po_request",
+                    label["po_request"],
+                    FAIL,
+                    say(
+                        "STEP_PO_REQUEST_NEEDED",
+                        "The PO is not in SAP: a request to the Operations department is needed.",
+                    ),
+                ),
+            ]
         else:
-            incomplete = _reason_sentence(po) or say("STEP_PO_LOOKUP_INCOMPLETE", "PO lookup did not complete: {reason}.",
-                                                     reason=_why(po))
-            steps += [_step("po_lookup", label["po_lookup"], UNKNOWN, incomplete, po["reason_codes"]),
-                      _step("po_request", label["po_request"], UNKNOWN,
-                            say("STEP_PO_REQUEST_UNKNOWN", "Not checked: the PO lookup did not complete."),
-                            po["reason_codes"])]
+            incomplete = _reason_sentence(po) or say(
+                "STEP_PO_LOOKUP_INCOMPLETE",
+                "PO lookup did not complete: {reason}.",
+                reason=_why(po),
+            )
+            steps += [
+                _step(
+                    "po_lookup",
+                    label["po_lookup"],
+                    UNKNOWN,
+                    incomplete,
+                    po["reason_codes"],
+                ),
+                _step(
+                    "po_request",
+                    label["po_request"],
+                    UNKNOWN,
+                    say(
+                        "STEP_PO_REQUEST_UNKNOWN",
+                        "Not checked: the PO lookup did not complete.",
+                    ),
+                    po["reason_codes"],
+                ),
+            ]
 
-        header = po if po_state == "found" else _result(UNKNOWN, po["reason_codes"], po["missing_evidence"])
-        header_ok = say("STEP_PO_HEADER_OK", "Supplier, currency and amount agree with the PO.")
+        header = (
+            po
+            if po_state == "found"
+            else _result(UNKNOWN, po["reason_codes"], po["missing_evidence"])
+        )
+        header_ok = say(
+            "STEP_PO_HEADER_OK", "Supplier, currency and amount agree with the PO."
+        )
         if header["details"].get("skipped_checks"):
-            header_ok += " " + say("STEP_PO_HEADER_COMPANY_SKIPPED", "Company code was not compared.")
-        steps.append(_step_from_check("po_header", label["po_header"], header, header_ok))
+            header_ok += " " + say(
+                "STEP_PO_HEADER_COMPANY_SKIPPED", "Company code was not compared."
+            )
+        steps.append(
+            _step_from_check("po_header", label["po_header"], header, header_ok)
+        )
 
         compared = len(lines["details"].get("lines", []))
-        steps.append(_step_from_check(
-            "line_matching", label["line_matching"], lines,
-            say("STEP_LINES_OK", "{matched} of {total} invoice lines matched PO service lines.",
-                matched=compared, total=compared)))
+        steps.append(
+            _step_from_check(
+                "line_matching",
+                label["line_matching"],
+                lines,
+                say(
+                    "STEP_LINES_OK",
+                    "{matched} of {total} invoice lines matched PO service lines.",
+                    matched=compared,
+                    total=compared,
+                ),
+            )
+        )
 
         sheets = ses["details"].get("sheets", [])
-        sheet = ses["details"].get("referenced") or next((x["number"] for x in sheets if x.get("is_accepted")), "")
-        steps.append(_step_from_check(
-            "ses_lookup", label["ses_lookup"], ses,
-            say("STEP_SES_ACCEPTED", "Service entry sheet {sheet} is accepted.", sheet=sheet),
-            say("STEP_SES_NOT_REQUIRED", "No service entry sheet is required for this PO.")))
+        sheet = ses["details"].get("referenced") or next(
+            (x["number"] for x in sheets if x.get("is_accepted")), ""
+        )
+        steps.append(
+            _step_from_check(
+                "ses_lookup",
+                label["ses_lookup"],
+                ses,
+                say(
+                    "STEP_SES_ACCEPTED",
+                    "Service entry sheet {sheet} is accepted.",
+                    sheet=sheet,
+                ),
+                say(
+                    "STEP_SES_NOT_REQUIRED",
+                    "No service entry sheet is required for this PO.",
+                ),
+            )
+        )
         if ses["status"] in {PASS, "NOT_APPLICABLE"}:
-            steps.append(_step("ses_request", label["ses_request"], PASS,
-                               say("STEP_SES_REQUEST_NOT_NEEDED", "No request is needed.")))
+            steps.append(
+                _step(
+                    "ses_request",
+                    label["ses_request"],
+                    PASS,
+                    say("STEP_SES_REQUEST_NOT_NEEDED", "No request is needed."),
+                )
+            )
         elif ses["status"] == FAIL:
-            steps.append(_step("ses_request", label["ses_request"], FAIL,
-                               say("STEP_SES_REQUEST_NEEDED", "A request for an accepted service entry sheet is needed."),
-                               ses["reason_codes"]))
+            steps.append(
+                _step(
+                    "ses_request",
+                    label["ses_request"],
+                    FAIL,
+                    say(
+                        "STEP_SES_REQUEST_NEEDED",
+                        "A request for an accepted service entry sheet is needed.",
+                    ),
+                    ses["reason_codes"],
+                )
+            )
         else:
-            steps.append(_step("ses_request", label["ses_request"], UNKNOWN, _problem(ses, False), ses["reason_codes"]))
+            steps.append(
+                _step(
+                    "ses_request",
+                    label["ses_request"],
+                    UNKNOWN,
+                    _problem(ses, False),
+                    ses["reason_codes"],
+                )
+            )
 
         # DISABLED for now: the "duplicate check" step.
         # existing = ", ".join(f"{x.get('supplier_invoice')}/{x.get('fiscal_year')}"
@@ -311,29 +506,46 @@ class VerifierMatchingAgent:
         return steps
 
     # ------------------------------------------------------------------ PO header
-    def _check_header(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+    def _check_header(
+        self, invoice: dict[str, Any], observation: dict[str, Any]
+    ) -> dict[str, Any]:
         reasons: list[str] = []
         missing: list[str] = []
 
-        skip_company_code = bool(getattr(getattr(self.sap_reader, "config", None), "skip_company_code", False))
+        skip_company_code = bool(
+            getattr(
+                getattr(self.sap_reader, "config", None), "skip_company_code", False
+            )
+        )
         skipped: list[str] = []
 
         def compare(field: str, code: str, normalize, optional: bool = False) -> None:
-            ours, theirs = normalize(invoice.get(field)), normalize(observation.get(field))
+            ours, theirs = normalize(invoice.get(field)), normalize(
+                observation.get(field)
+            )
             if not ours or not theirs:
                 if optional:
-                    skipped.append(field)  # configured to be skipped when a side has no value
+                    skipped.append(
+                        field
+                    )  # configured to be skipped when a side has no value
                 else:
                     missing.append(field)
             elif ours != theirs:
                 reasons.append(code)
 
         compare("supplier_id", "SUPPLIER_MISMATCH", lambda v: _text(v).casefold())
-        compare("company_code", "COMPANY_CODE_MISMATCH", lambda v: _text(v).casefold(), optional=skip_company_code)
+        compare(
+            "company_code",
+            "COMPANY_CODE_MISMATCH",
+            lambda v: _text(v).casefold(),
+            optional=skip_company_code,
+        )
         compare("currency", "CURRENCY_MISMATCH", lambda v: _text(v).upper())
 
         invoice_amount = _decimal(invoice.get("total_amount"))
-        po_amount = _decimal(observation.get("available_amount", observation.get("total_amount")))
+        po_amount = _decimal(
+            observation.get("available_amount", observation.get("total_amount"))
+        )
         if invoice_amount is None or po_amount is None:
             missing.append("comparable_amount")
         elif invoice_amount > po_amount + self.tolerance:
@@ -342,16 +554,24 @@ class VerifierMatchingAgent:
         if not observation.get("fetched_at"):
             missing.append("fetched_at")
         status = FAIL if reasons else UNKNOWN if missing else PASS
-        return _result(status, reasons, missing, **({"skipped_checks": skipped} if skipped else {}))
+        return _result(
+            status, reasons, missing, **({"skipped_checks": skipped} if skipped else {})
+        )
 
     # ------------------------------------------------------------------ line level
-    def _check_lines(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+    def _check_lines(
+        self, invoice: dict[str, Any], observation: dict[str, Any]
+    ) -> dict[str, Any]:
         if "service_lines" not in observation:
             return _result("NOT_RUN")
-        po_lines = [line for line in observation["service_lines"] if not line.get("is_deleted")]
+        po_lines = [
+            line for line in observation["service_lines"] if not line.get("is_deleted")
+        ]
         if not po_lines:
             return _result("UNKNOWN", ["PO_HAS_NO_SERVICE_LINES"], ["po_service_lines"])
-        invoice_lines = [line for line in (invoice.get("line_items") or []) if isinstance(line, dict)]
+        invoice_lines = [
+            line for line in (invoice.get("line_items") or []) if isinstance(line, dict)
+        ]
         if not invoice_lines:
             return _result("UNKNOWN", ["INVOICE_LINES_MISSING"], ["invoice_line_items"])
 
@@ -361,8 +581,11 @@ class VerifierMatchingAgent:
         unknown = False
         for position, line in enumerate(invoice_lines, start=1):
             amount = _decimal(line.get("total_amount"))
-            row: dict[str, Any] = {"invoice_line": position, "description": _text(line.get("description")),
-                                   "amount": None if amount is None else str(amount)}
+            row: dict[str, Any] = {
+                "invoice_line": position,
+                "description": _text(line.get("description")),
+                "amount": None if amount is None else str(amount),
+            }
             if amount is None:
                 row.update(result="UNKNOWN", reason="LINE_AMOUNT_MISSING")
                 unknown = True
@@ -376,8 +599,12 @@ class VerifierMatchingAgent:
                 used.add(index)
                 po_line = po_lines[index]
                 po_value = _decimal(po_line.get("net_value"))
-                row.update(po_item=po_line.get("po_item"), service_line=po_line.get("service_line"),
-                           po_amount=po_line.get("net_value"), matched_by=how)
+                row.update(
+                    po_item=po_line.get("po_item"),
+                    service_line=po_line.get("service_line"),
+                    po_amount=po_line.get("net_value"),
+                    matched_by=how,
+                )
                 if po_value is not None and amount > po_value + self.tolerance:
                     row.update(result="FAIL", reason="LINE_EXCEEDS_PO_LINE")
                     reasons.append("LINE_EXCEEDS_PO_LINE")
@@ -385,48 +612,102 @@ class VerifierMatchingAgent:
                     row["result"] = "PASS"
             rows.append(row)
         status = "FAIL" if reasons else "UNKNOWN" if unknown else "PASS"
-        codes = list(dict.fromkeys(reasons + (["LINE_AMOUNT_MISSING"] if unknown else [])))
-        return _result(status, codes, ["invoice_line_amount"] if unknown else [], lines=rows)
+        codes = list(
+            dict.fromkeys(reasons + (["LINE_AMOUNT_MISSING"] if unknown else []))
+        )
+        return _result(
+            status, codes, ["invoice_line_amount"] if unknown else [], lines=rows
+        )
 
-    def _find_po_line(self, line: dict[str, Any], amount: Decimal, po_lines: list[dict[str, Any]],
-                      used: set[int]) -> tuple[int | None, str]:
+    def _find_po_line(
+        self,
+        line: dict[str, Any],
+        amount: Decimal,
+        po_lines: list[dict[str, Any]],
+        used: set[int],
+    ) -> tuple[int | None, str]:
         free = [i for i in range(len(po_lines)) if i not in used]
-        by_amount = [i for i in free
-                     if (v := _decimal(po_lines[i].get("net_value"))) is not None and abs(v - amount) <= self.tolerance]
+        by_amount = [
+            i
+            for i in free
+            if (v := _decimal(po_lines[i].get("net_value"))) is not None
+            and abs(v - amount) <= self.tolerance
+        ]
         wanted = _text(line.get("item_number"))
         if by_amount:
-            preferred = [i for i in by_amount if wanted and wanted in (po_lines[i].get("po_item"), po_lines[i].get("service_line"))]
+            preferred = [
+                i
+                for i in by_amount
+                if wanted
+                and wanted
+                in (po_lines[i].get("po_item"), po_lines[i].get("service_line"))
+            ]
             return (preferred or by_amount)[0], "amount"
         description = _text(line.get("description")).casefold()
         if description:
             for i in free:
                 text = _text(po_lines[i].get("text")).casefold()
                 number = _text(po_lines[i].get("service_number")).casefold()
-                if (text and (text in description or description in text)) or (number and number in description):
+                if (text and (text in description or description in text)) or (
+                    number and number in description
+                ):
                     return i, "description"
         return None, ""
 
     # ------------------------------------------------------------------ service entry sheet
-    def _check_ses(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+    def _check_ses(
+        self, invoice: dict[str, Any], observation: dict[str, Any]
+    ) -> dict[str, Any]:
         if "service_entry_sheets" not in observation:
             return _result("NOT_RUN")
-        sheets = [s for s in observation["service_entry_sheets"] if not s.get("is_deleted")]
-        service_po = any(not line.get("is_deleted") for line in observation.get("service_lines", []))
+        sheets = [
+            s for s in observation["service_entry_sheets"] if not s.get("is_deleted")
+        ]
+        service_po = any(
+            not line.get("is_deleted") for line in observation.get("service_lines", [])
+        )
         reference = _text(invoice.get("service_entry_sheet")) or next(
-            (_text(line.get("service_entry_sheet")) for line in (invoice.get("line_items") or [])
-             if isinstance(line, dict) and _text(line.get("service_entry_sheet"))), "")
-        summary = [{"number": s.get("number"), "approval_status": s.get("approval_status"),
-                    "is_accepted": s.get("is_accepted")} for s in sheets]
+            (
+                _text(line.get("service_entry_sheet"))
+                for line in (invoice.get("line_items") or [])
+                if isinstance(line, dict) and _text(line.get("service_entry_sheet"))
+            ),
+            "",
+        )
+        summary = [
+            {
+                "number": s.get("number"),
+                "approval_status": s.get("approval_status"),
+                "is_accepted": s.get("is_accepted"),
+            }
+            for s in sheets
+        ]
         if not sheets:
             if service_po or reference:
-                return _result("FAIL", ["NO_SERVICE_ENTRY_SHEET"], sheets=summary, referenced=reference)
+                return _result(
+                    "FAIL",
+                    ["NO_SERVICE_ENTRY_SHEET"],
+                    sheets=summary,
+                    referenced=reference,
+                )
             return _result("NOT_APPLICABLE", sheets=summary)
         if reference:
-            match = next((s for s in sheets if s.get("number", "").lstrip("0") == reference.lstrip("0")), None)
+            match = next(
+                (
+                    s
+                    for s in sheets
+                    if s.get("number", "").lstrip("0") == reference.lstrip("0")
+                ),
+                None,
+            )
             if match is None:
-                return _result("FAIL", ["SES_NOT_FOUND"], sheets=summary, referenced=reference)
+                return _result(
+                    "FAIL", ["SES_NOT_FOUND"], sheets=summary, referenced=reference
+                )
             if not match.get("is_accepted"):
-                return _result("FAIL", ["SES_NOT_ACCEPTED"], sheets=summary, referenced=reference)
+                return _result(
+                    "FAIL", ["SES_NOT_ACCEPTED"], sheets=summary, referenced=reference
+                )
             return _result("PASS", sheets=summary, referenced=reference)
         if not any(s.get("is_accepted") for s in sheets):
             return _result("FAIL", ["SES_NOT_ACCEPTED"], sheets=summary)
@@ -434,22 +715,43 @@ class VerifierMatchingAgent:
 
     # ------------------------------------------------------------------ duplicate invoice
     # DISABLED for now: not called from run() (see the commented line there).
-    def _check_duplicate(self, invoice: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+    def _check_duplicate(
+        self, invoice: dict[str, Any], observation: dict[str, Any]
+    ) -> dict[str, Any]:
         finder = getattr(self.sap_reader, "find_supplier_invoices", None)
         if finder is None:
             return _result("NOT_RUN")
         party = _text(invoice.get("supplier_id")) or _text(invoice.get("vendor_number"))
         reference = _text(invoice.get("invoice_number"))
-        missing = (["supplier_id"] if not party else []) + (["invoice_number"] if not reference else [])
+        missing = (["supplier_id"] if not party else []) + (
+            ["invoice_number"] if not reference else []
+        )
         if missing:
-            return _result("UNKNOWN", [f"{m.upper()}_MISSING_FOR_DUPLICATE_CHECK" for m in missing], missing)
+            return _result(
+                "UNKNOWN",
+                [f"{m.upper()}_MISSING_FOR_DUPLICATE_CHECK" for m in missing],
+                missing,
+            )
         try:
             found = finder(party, reference)
         except Exception as exc:  # noqa: BLE001
             return _sap_failure(exc)
         company = _text(invoice.get("company_code")).casefold()
-        found = [row for row in found
-                 if not (company and _text(row.get("company_code")) and _text(row.get("company_code")).casefold() != company)]
+        found = [
+            row
+            for row in found
+            if not (
+                company
+                and _text(row.get("company_code"))
+                and _text(row.get("company_code")).casefold() != company
+            )
+        ]
         if found:
-            return _result("FAIL", ["DUPLICATE_INVOICE"], existing=found, supplier_id=party, reference=reference)
+            return _result(
+                "FAIL",
+                ["DUPLICATE_INVOICE"],
+                existing=found,
+                supplier_id=party,
+                reference=reference,
+            )
         return _result("PASS", existing=[], supplier_id=party, reference=reference)

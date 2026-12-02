@@ -3,6 +3,7 @@
 Pointing the system at another client means editing config/.env only: host, client, user,
 service names, entity-set names and (if the other SAP system uses other names) the field map.
 """
+
 from __future__ import annotations
 
 import json
@@ -96,8 +97,12 @@ class ODataConfig:
 
     def missing_settings(self) -> list[str]:
         missing = []
-        for name, value in (("SAP_ODATA_BASE_URL", self.base_url), ("SAP_ODATA_CLIENT", self.client),
-                            ("SAP_ODATA_USER", self.user), ("SAP_ODATA_PASSWORD", self.password)):
+        for name, value in (
+            ("SAP_ODATA_BASE_URL", self.base_url),
+            ("SAP_ODATA_CLIENT", self.client),
+            ("SAP_ODATA_USER", self.user),
+            ("SAP_ODATA_PASSWORD", self.password),
+        ):
             if not value:
                 missing.append(name)
         return missing
@@ -133,20 +138,34 @@ class ODataConfig:
             client=get("SAP_ODATA_CLIENT", ""),
             user=get("SAP_ODATA_USER", ""),
             password=e.get("SAP_ODATA_PASSWORD", ""),
-            timeout_seconds=float(get("SAP_ODATA_TIMEOUT_SECONDS", str(defaults.timeout_seconds))),
+            timeout_seconds=float(
+                get("SAP_ODATA_TIMEOUT_SECONDS", str(defaults.timeout_seconds))
+            ),
             verify_tls=_flag(e.get("SAP_ODATA_VERIFY_TLS"), True),
             ca_bundle=get("SAP_ODATA_CA_BUNDLE", ""),
             ses_service=get("SAP_ODATA_SES_SERVICE", defaults.ses_service),
             ses_entity_set=get("SAP_ODATA_SES_ENTITY_SET", defaults.ses_entity_set),
             po_dept_service=get("SAP_ODATA_PO_DEPT_SERVICE", defaults.po_dept_service),
-            po_dept_entity_set=get("SAP_ODATA_PO_DEPT_ENTITY_SET", defaults.po_dept_entity_set),
-            po_lines_service=get("SAP_ODATA_PO_LINES_SERVICE", defaults.po_lines_service),
-            po_lines_entity_set=get("SAP_ODATA_PO_LINES_ENTITY_SET", defaults.po_lines_entity_set),
+            po_dept_entity_set=get(
+                "SAP_ODATA_PO_DEPT_ENTITY_SET", defaults.po_dept_entity_set
+            ),
+            po_lines_service=get(
+                "SAP_ODATA_PO_LINES_SERVICE", defaults.po_lines_service
+            ),
+            po_lines_entity_set=get(
+                "SAP_ODATA_PO_LINES_ENTITY_SET", defaults.po_lines_entity_set
+            ),
             invoice_service=get("SAP_ODATA_INVOICE_SERVICE", defaults.invoice_service),
-            invoice_entity_set=get("SAP_ODATA_INVOICE_ENTITY_SET", defaults.invoice_entity_set),
+            invoice_entity_set=get(
+                "SAP_ODATA_INVOICE_ENTITY_SET", defaults.invoice_entity_set
+            ),
             po_category=get("SAP_ODATA_PO_CATEGORY", defaults.po_category),
             skip_company_code=_flag(e.get("SAP_ODATA_SKIP_COMPANY_CODE"), False),
-            amount_tolerance=get("SAP_ODATA_AMOUNT_TOLERANCE", defaults.amount_tolerance),
-            ses_accepted_status=get("SAP_ODATA_SES_ACCEPTED_STATUS", defaults.ses_accepted_status),
+            amount_tolerance=get(
+                "SAP_ODATA_AMOUNT_TOLERANCE", defaults.amount_tolerance
+            ),
+            ses_accepted_status=get(
+                "SAP_ODATA_SES_ACCEPTED_STATUS", defaults.ses_accepted_status
+            ),
             fields=fields,
         )

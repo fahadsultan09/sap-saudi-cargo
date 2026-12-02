@@ -1,4 +1,5 @@
 """Load a PDF/image once; every engine gets the same LoadedDocument."""
+
 from __future__ import annotations
 
 import base64
@@ -21,15 +22,19 @@ class LoadedDocument:
     name: str
     mime: str
     raw: bytes
-    text: str = ""                                            # all pages
-    images: list[tuple[str, str]] = field(default_factory=list)  # (mime, base64 PNG), first N pages
+    text: str = ""  # all pages
+    images: list[tuple[str, str]] = field(
+        default_factory=list
+    )  # (mime, base64 PNG), first N pages
 
     @property
     def has_text_layer(self) -> bool:
         return len(self.text.strip()) >= MIN_TEXT_CHARS
 
 
-def load_document(file_path, dpi: int = 150, max_image_pages: int | None = None) -> LoadedDocument:
+def load_document(
+    file_path, dpi: int = 150, max_image_pages: int | None = None
+) -> LoadedDocument:
     path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError(f"Document file not found: {path}")

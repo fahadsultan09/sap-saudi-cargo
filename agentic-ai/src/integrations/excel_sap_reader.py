@@ -8,10 +8,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-
-DEFAULT_DATA_DIR = (
-    Path(__file__).resolve().parents[2] / "data" / "sap_excel"
-)
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "sap_excel"
 
 FILES = {
     "ekko": "EKKO-PO HEADER.xlsx",
@@ -49,6 +46,7 @@ def _json_value(value: Any) -> Any:
         return str(value)
     return value
 
+
 class ExcelSAPReadOnlyReader:
     """Read-only PO and supplier lookups from local SAP Excel exports."""
 
@@ -80,9 +78,7 @@ class ExcelSAPReadOnlyReader:
         )
         try:
             worksheet = (
-                workbook["Data"]
-                if "Data" in workbook.sheetnames
-                else workbook.active
+                workbook["Data"] if "Data" in workbook.sheetnames else workbook.active
             )
             rows = worksheet.iter_rows(values_only=True)
             headers = next(rows, None)
@@ -95,15 +91,9 @@ class ExcelSAPReadOnlyReader:
                 if header is not None:
                     positions.setdefault(str(header).strip(), index)
 
-            missing = [
-                column
-                for column in required_columns
-                if column not in positions
-            ]
+            missing = [column for column in required_columns if column not in positions]
             if missing:
-                raise ValueError(
-                    f"{path.name} is missing required columns: {missing}"
-                )
+                raise ValueError(f"{path.name} is missing required columns: {missing}")
 
             result: list[dict[str, Any]] = []
             for values in rows:
@@ -131,9 +121,7 @@ class ExcelSAPReadOnlyReader:
             digest.update(path.name.encode("utf-8"))
 
             with path.open("rb") as file:
-                for chunk in iter(
-                    lambda: file.read(1024 * 1024), b""
-                ):
+                for chunk in iter(lambda: file.read(1024 * 1024), b""):
                     digest.update(chunk)
 
         return digest.hexdigest()
@@ -182,21 +170,14 @@ class ExcelSAPReadOnlyReader:
                     "telephone": _text(row["Telephone 1"]),
                     "account_group": _text(row["Account group"]),
                     "created_on": _json_value(row["Created On"]),
-                    "deletion_flag": _text(
-                        row["Central Deletion Flag"]
-                    ),
-                    "posting_block": _text(
-                        row["Central posting block"]
-                    ),
-                    "purchasing_block": _text(
-                        row["Central purchasing block"]
-                    ),
+                    "deletion_flag": _text(row["Central Deletion Flag"]),
+                    "posting_block": _text(row["Central posting block"]),
+                    "purchasing_block": _text(row["Central purchasing block"]),
                     "source": "LFA1_EXCEL_EXPORT",
                 }
 
         return None
-    
-    
+
     def get_purchase_order_context(
         self,
         po_number: str,
@@ -234,9 +215,7 @@ class ExcelSAPReadOnlyReader:
 
         resolved_supplier_id = _text(header["Supplier"])
         supplier = (
-            self.get_supplier(resolved_supplier_id)
-            if resolved_supplier_id
-            else None
+            self.get_supplier(resolved_supplier_id) if resolved_supplier_id else None
         )
 
         item_rows = self._rows(
@@ -279,30 +258,26 @@ class ExcelSAPReadOnlyReader:
                 else:
                     po_total += line_amount
 
-            po_lines.append({
-                "item": _text(row["Item"]),
-                "description": _text(row["Short Text"]),
-                "material": _text(row["Material"]),
-                "company_code": _text(row["Company Code"]),
-                "plant": _text(row["Plant"]),
-                "order_quantity": _text(row["Order Quantity"]),
-                "net_order_price": _text(row["Net Order Price"]),
-                "price_unit": _text(row["Price unit"]),
-                "net_order_value": _text(row["Net Order Value"]),
-                "deletion_indicator": deleted,
-                "is_active": is_active,
-                "goods_receipt_expected": _text(
-                    row["Goods Receipt"]
-                ),
-                "invoice_receipt_expected": _text(
-                    row["Invoice Receipt"]
-                ),
-                "delivery_completed": _text(
-                    row["Delivery Completed"]
-                ),
-                "gl_account": _text(row["G/L Account"]),
-                "cost_center": _text(row["Cost Center"]),
-            })
+            po_lines.append(
+                {
+                    "item": _text(row["Item"]),
+                    "description": _text(row["Short Text"]),
+                    "material": _text(row["Material"]),
+                    "company_code": _text(row["Company Code"]),
+                    "plant": _text(row["Plant"]),
+                    "order_quantity": _text(row["Order Quantity"]),
+                    "net_order_price": _text(row["Net Order Price"]),
+                    "price_unit": _text(row["Price unit"]),
+                    "net_order_value": _text(row["Net Order Value"]),
+                    "deletion_indicator": deleted,
+                    "is_active": is_active,
+                    "goods_receipt_expected": _text(row["Goods Receipt"]),
+                    "invoice_receipt_expected": _text(row["Invoice Receipt"]),
+                    "delivery_completed": _text(row["Delivery Completed"]),
+                    "gl_account": _text(row["G/L Account"]),
+                    "cost_center": _text(row["Cost Center"]),
+                }
+            )
 
         if not po_lines:
             total_is_complete = False
@@ -315,15 +290,11 @@ class ExcelSAPReadOnlyReader:
             "supplier": supplier,
             "company_code": _text(header["Company Code"]),
             "document_type": _text(header["Purchasing Doc. Type"]),
-            "deletion_indicator": _text(
-                header["Deletion Indicator"]
-            ),
+            "deletion_indicator": _text(header["Deletion Indicator"]),
             "status": _text(header["Status"]),
             "currency": _text(header["Currency"]),
             "document_date": _json_value(header["Document Date"]),
-            "total_amount": (
-                str(po_total) if total_is_complete else None
-            ),
+            "total_amount": (str(po_total) if total_is_complete else None),
             "available_amount": None,
             "total_amount_is_complete": total_is_complete,
             "lines": po_lines,
@@ -332,7 +303,7 @@ class ExcelSAPReadOnlyReader:
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "snapshot_hash": self._snapshot_hash(),
         }
-        
+
     def get_purchase_order_history(
         self,
         po_number: str,
@@ -369,28 +340,24 @@ class ExcelSAPReadOnlyReader:
             if _text(row["Purchasing Document"]) != requested_po:
                 continue
 
-            history.append({
-                "item": _text(row["Item"]),
-                "event_type": _text(row["Trans./event type"]),
-                "material_document": _text(row["Material Document"]),
-                "material_document_year": _text(
-                    row["Material Doc. Year"]
-                ),
-                "history_category": _text(
-                    row["PO History Category"]
-                ),
-                "movement_type": _text(row["Movement Type"]),
-                "posting_date": _json_value(row["Posting Date"]),
-                "quantity": _text(row["Quantity"]),
-                "amount": _text(row["Amount"]),
-                "currency": _text(row["Currency"]),
-                "debit_credit_indicator": _text(
-                    row["Debit/Credit Ind."]
-                ),
-                "invoice_value": _text(row["Invoice Value"]),
-                "service": _text(row["Service"]),
-                "package_number": _text(row["Package Number"]),
-                "service_line": _text(row["Service line"]),
-            })
+            history.append(
+                {
+                    "item": _text(row["Item"]),
+                    "event_type": _text(row["Trans./event type"]),
+                    "material_document": _text(row["Material Document"]),
+                    "material_document_year": _text(row["Material Doc. Year"]),
+                    "history_category": _text(row["PO History Category"]),
+                    "movement_type": _text(row["Movement Type"]),
+                    "posting_date": _json_value(row["Posting Date"]),
+                    "quantity": _text(row["Quantity"]),
+                    "amount": _text(row["Amount"]),
+                    "currency": _text(row["Currency"]),
+                    "debit_credit_indicator": _text(row["Debit/Credit Ind."]),
+                    "invoice_value": _text(row["Invoice Value"]),
+                    "service": _text(row["Service"]),
+                    "package_number": _text(row["Package Number"]),
+                    "service_line": _text(row["Service line"]),
+                }
+            )
 
         return history

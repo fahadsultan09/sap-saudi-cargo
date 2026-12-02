@@ -116,7 +116,8 @@ def parse_classification(text: str) -> AICoreClassification:
         raise ClassificationParseError(f"invalid JSON: {exc}") from exc
     except ValidationError as exc:
         problems = "; ".join(
-            f"{'.'.join(str(p) for p in e['loc']) or 'reply'}: {e['msg']}" for e in exc.errors()
+            f"{'.'.join(str(p) for p in e['loc']) or 'reply'}: {e['msg']}"
+            for e in exc.errors()
         )
         raise ClassificationParseError(problems) from exc
 

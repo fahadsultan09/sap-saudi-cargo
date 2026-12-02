@@ -68,7 +68,6 @@ import requests
 from .config import SAP_DOX_SCHEMA_ID
 from .runner import run_triage
 
-
 logger = logging.getLogger("triage_doc_ai")
 
 
@@ -115,8 +114,7 @@ def _load_cred_file(cred_file: str) -> dict[str, str]:
 
     if "uaa" not in cred:
         raise ValueError(
-            "Invalid SAP Document AI credentials file: "
-            "missing 'uaa' section."
+            "Invalid SAP Document AI credentials file: " "missing 'uaa' section."
         )
 
     uaa = cred["uaa"]
@@ -127,11 +125,7 @@ def _load_cred_file(cred_file: str) -> dict[str, str]:
         "clientsecret",
     ]
 
-    missing_uaa_fields = [
-        field
-        for field in required_uaa_fields
-        if not uaa.get(field)
-    ]
+    missing_uaa_fields = [field for field in required_uaa_fields if not uaa.get(field)]
 
     if missing_uaa_fields:
         raise ValueError(
@@ -141,8 +135,7 @@ def _load_cred_file(cred_file: str) -> dict[str, str]:
 
     if not cred.get("url"):
         raise ValueError(
-            "Invalid SAP Document AI credentials file: "
-            "missing top-level 'url'."
+            "Invalid SAP Document AI credentials file: " "missing top-level 'url'."
         )
 
     return {
@@ -176,11 +169,7 @@ def _resolve_credentials(
     # doc_ai.py -> triage -> src -> project_root
 
     project_root = os.path.dirname(
-        os.path.dirname(
-            os.path.dirname(
-                os.path.abspath(__file__)
-            )
-        )
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     )
 
     default_cred_file = os.path.join(
@@ -190,9 +179,7 @@ def _resolve_credentials(
     )
 
     cred_file = (
-        cred_file
-        or os.getenv("SAP_DOC_AI_CREDENTIALS_FILE")
-        or default_cred_file
+        cred_file or os.getenv("SAP_DOC_AI_CREDENTIALS_FILE") or default_cred_file
     )
 
     logger.info(
@@ -201,6 +188,7 @@ def _resolve_credentials(
     )
 
     return _load_cred_file(cred_file)
+
 
 # ── Header field / line item conversion helpers ────────────────────────────
 
@@ -221,9 +209,7 @@ def _convert_sap_header_fields(
 
         value = field.get("value", "")
 
-        confidence = float(
-            field.get("confidence") or 0.0
-        )
+        confidence = float(field.get("confidence") or 0.0)
 
         entity: dict[str, Any] = {
             "name": name,
@@ -243,11 +229,7 @@ def _convert_sap_header_fields(
         else:
 
             entity["type"] = "string"
-            entity["stringValue"] = (
-                str(value)
-                if value is not None
-                else ""
-            )
+            entity["stringValue"] = str(value) if value is not None else ""
 
         entities.append(entity)
 
@@ -281,11 +263,7 @@ def _convert_sap_line_item(
             if field.get("confidence") is not None:
                 confidences.append(float(field["confidence"]))
         item = flat
-        confidence = (
-            sum(confidences) / len(confidences)
-            if confidences
-            else 0.0
-        )
+        confidence = sum(confidences) / len(confidences) if confidences else 0.0
     else:
         confidence = float(item.get("confidence") or 0.0)
 
@@ -297,9 +275,7 @@ def _convert_sap_line_item(
         "quantity": item.get("quantity"),
         "unit_price": item.get("unitPrice"),
         "total_amount": (
-            item.get("totalAmount")
-            or item.get("amount")
-            or item.get("netAmount")
+            item.get("totalAmount") or item.get("amount") or item.get("netAmount")
         ),
         "item_number": item.get(
             "itemNumber",
@@ -337,9 +313,7 @@ class DocAIClient:
         cred_file: Optional[str] = None,
     ) -> None:
 
-        cred = _resolve_credentials(
-            cred_file
-        )
+        cred = _resolve_credentials(cred_file)
 
         self.uaa_url = cred["uaa_url"]
         self.client_id = cred["client_id"]
@@ -354,9 +328,7 @@ class DocAIClient:
         # https://in30.doc.cloud.sap/
         # document-information-extraction/v1
         #
-        self.base_url = (
-            f"{self.dox_url}/{DOX_API_VERSION}"
-        )
+        self.base_url = f"{self.dox_url}/{DOX_API_VERSION}"
 
         self._token: Optional[str] = None
         self._token_expires: float = 0
@@ -372,10 +344,7 @@ class DocAIClient:
         """Get an OAuth2 access token using client credentials."""
 
         # Reuse token if it has not expired.
-        if (
-            self._token
-            and time.time() < self._token_expires
-        ):
+        if self._token and time.time() < self._token_expires:
             return self._token
 
         logger.info(
@@ -410,14 +379,9 @@ class DocAIClient:
             )
         )
 
-        self._token_expires = (
-            time.time()
-            + max(expires_in - 60, 60)
-        )
+        self._token_expires = time.time() + max(expires_in - 60, 60)
 
-        logger.info(
-            "SAP Document AI authentication successful."
-        )
+        logger.info("SAP Document AI authentication successful.")
 
         return self._token
 
@@ -425,9 +389,7 @@ class DocAIClient:
         """Build authenticated HTTP headers."""
 
         return {
-            "Authorization": (
-                f"Bearer {self._get_token()}"
-            ),
+            "Authorization": (f"Bearer {self._get_token()}"),
             "Accept": "application/json",
         }
 
@@ -464,11 +426,7 @@ class DocAIClient:
             ),
         )
 
-        matching = [
-            schema
-            for schema in schemas
-            if schema.get("documentType") == name
-        ]
+        matching = [schema for schema in schemas if schema.get("documentType") == name]
 
         if matching:
 
@@ -483,8 +441,7 @@ class DocAIClient:
             return schema.get("id")
 
         logger.warning(
-            "Schema with documentType='%s' "
-            "not found among %d schemas.",
+            "Schema with documentType='%s' " "not found among %d schemas.",
             name,
             len(schemas),
         )
@@ -502,9 +459,7 @@ class DocAIClient:
         """Upload a document to SAP Document AI and poll until completion."""
 
         if not os.path.isfile(file_path):
-            raise FileNotFoundError(
-                f"Document file not found: {file_path}"
-            )
+            raise FileNotFoundError(f"Document file not found: {file_path}")
 
         # First use explicitly supplied schema ID.
         #
@@ -512,16 +467,11 @@ class DocAIClient:
         #
         # Finally discover invoice schema automatically.
         if not schema_id:
-            schema_id = (
-                SAP_DOX_SCHEMA_ID
-                or None
-            )
+            schema_id = SAP_DOX_SCHEMA_ID or None
 
         if not schema_id:
 
-            schema_id = self.find_schema(
-                "invoice"
-            )
+            schema_id = self.find_schema("invoice")
 
             if not schema_id:
                 raise RuntimeError(
@@ -530,9 +480,7 @@ class DocAIClient:
                     "or make sure the schema lookup API is available."
                 )
 
-        file_name = os.path.basename(
-            file_path
-        )
+        file_name = os.path.basename(file_path)
 
         # Same options structure as your working
         # SAP Document AI sample.
@@ -563,15 +511,11 @@ class DocAIClient:
         elif lower_name.endswith(".png"):
             content_type = "image/png"
 
-        elif lower_name.endswith(
-            (".jpg", ".jpeg")
-        ):
+        elif lower_name.endswith((".jpg", ".jpeg")):
             content_type = "image/jpeg"
 
         else:
-            content_type = (
-                "application/octet-stream"
-            )
+            content_type = "application/octet-stream"
 
         logger.info(
             "Uploading document to SAP Document AI: %s",
@@ -593,11 +537,7 @@ class DocAIClient:
                         content_type,
                     )
                 },
-                data={
-                    "options": json.dumps(
-                        options
-                    )
-                },
+                data={"options": json.dumps(options)},
                 timeout=120,
             )
 
@@ -667,25 +607,19 @@ class DocAIClient:
             ):
                 break
 
-            if (
-                time.time() - start_time
-                > POLL_TIMEOUT_SEC
-            ):
+            if time.time() - start_time > POLL_TIMEOUT_SEC:
                 raise TimeoutError(
                     f"SAP Document AI job {job_id} "
                     f"timed out after "
                     f"{POLL_TIMEOUT_SEC} seconds."
                 )
 
-            time.sleep(
-                POLL_INTERVAL_SEC
-            )
+            time.sleep(POLL_INTERVAL_SEC)
 
         if status == "FAILED":
 
             raise RuntimeError(
-                f"SAP Document AI extraction failed "
-                f"for job {job_id}."
+                f"SAP Document AI extraction failed " f"for job {job_id}."
             )
 
         logger.info(
@@ -718,12 +652,11 @@ class DocAIClient:
             [],
         )
 
-        entities = _convert_sap_header_fields(
-            header_fields
-        )
+        entities = _convert_sap_header_fields(header_fields)
 
         line_items = [
-            li for li in (_convert_sap_line_item(item) for item in line_items_raw)
+            li
+            for li in (_convert_sap_line_item(item) for item in line_items_raw)
             if any(li.get(k) for k in ("description", "quantity", "unit_price"))
         ]
 
@@ -732,21 +665,16 @@ class DocAIClient:
 
         for entity in entities:
 
-            value = (
-                entity.get("stringValue")
-                or str(
-                    entity.get(
-                        "numberValue",
-                        "",
-                    )
-                    or ""
+            value = entity.get("stringValue") or str(
+                entity.get(
+                    "numberValue",
+                    "",
                 )
+                or ""
             )
 
             if value:
-                values[
-                    entity["name"]
-                ] = str(value)
+                values[entity["name"]] = str(value)
 
         invoice_source = {
             "file_name": job_response.get(
@@ -800,17 +728,13 @@ class DocAIClient:
             ],
         }
 
-        for key, alternative_keys in (
-            field_mapping.items()
-        ):
+        for key, alternative_keys in field_mapping.items():
 
             for alternative_key in alternative_keys:
 
                 if alternative_key in values:
 
-                    invoice_source[key] = (
-                        values[alternative_key]
-                    )
+                    invoice_source[key] = values[alternative_key]
 
                     break
 
@@ -827,13 +751,25 @@ class DocAIClient:
                 continue
             try:
                 x, y = float(box["x"]), float(box["y"])
-                width, height = float(box.get("w", box.get("width"))), float(box.get("h", box.get("height")))
+                width, height = float(box.get("w", box.get("width"))), float(
+                    box.get("h", box.get("height"))
+                )
                 page = int(raw.get("page") or box.get("page") or 0)
             except (KeyError, TypeError, ValueError):
                 continue
-            if page >= 1 and 0 <= x < 1 and 0 <= y < 1 and 0 < width <= 1 - x + 0.001 and 0 < height <= 1 - y + 0.001:
+            if (
+                page >= 1
+                and 0 <= x < 1
+                and 0 <= y < 1
+                and 0 < width <= 1 - x + 0.001
+                and 0 < height <= 1 - y + 0.001
+            ):
                 locations["supplier_id" if key == "vendor_number" else key] = {
-                    "page": page, "x": x, "y": y, "width": width, "height": height
+                    "page": page,
+                    "x": x,
+                    "y": y,
+                    "width": width,
+                    "height": height,
                 }
 
         return {
@@ -857,57 +793,29 @@ def run_triage_with_doc_ai(
     """Process a document through SAP Document AI and triage."""
 
     # 1. Create Document AI client.
-    client = DocAIClient(
-        cred_file=cred_file
-    )
+    client = DocAIClient(cred_file=cred_file)
 
     # 2. Authenticate, find schema,
     #    upload document and poll.
-    job = client.upload_and_process(
-        file_path=file_path
-    )
+    job = client.upload_and_process(file_path=file_path)
 
     # 3. Convert DOX results.
-    converted = (
-        DocAIClient.convert_results(
-            job
-        )
-    )
+    converted = DocAIClient.convert_results(job)
 
     logger.info(
-        "Extraction results: %d header fields, "
-        "%d line items",
-        len(
-            converted[
-                "classification_extraction"
-            ]
-        ),
-        len(
-            converted[
-                "line_items"
-            ]
-        ),
+        "Extraction results: %d header fields, " "%d line items",
+        len(converted["classification_extraction"]),
+        len(converted["line_items"]),
     )
 
     # 4. Run existing triage pipeline.
     result = run_triage(
-        classification_extraction=converted[
-            "classification_extraction"
-        ],
-        detailed_extraction=converted[
-            "detailed_extraction"
-        ],
-        line_items=(
-            converted["line_items"]
-            or None
-        ),
-        file_name=converted[
-            "invoice_source"
-        ].get(
+        classification_extraction=converted["classification_extraction"],
+        detailed_extraction=converted["detailed_extraction"],
+        line_items=(converted["line_items"] or None),
+        file_name=converted["invoice_source"].get(
             "file_name",
-            os.path.basename(
-                file_path
-            ),
+            os.path.basename(file_path),
         ),
     )
 
@@ -933,18 +841,12 @@ def main() -> None:
     """CLI entry point for SAP Document AI triage."""
 
     parser = argparse.ArgumentParser(
-        description=(
-            "Extract and triage a document "
-            "using SAP Document AI."
-        )
+        description=("Extract and triage a document " "using SAP Document AI.")
     )
 
     parser.add_argument(
         "file_path",
-        help=(
-            "Path to the document file "
-            "(PDF, PNG, JPG, etc.)"
-        ),
+        help=("Path to the document file " "(PDF, PNG, JPG, etc.)"),
     )
 
     parser.add_argument(
@@ -960,13 +862,8 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if not os.path.isfile(
-        args.file_path
-    ):
-        print(
-            f"ERROR: File not found: "
-            f"{args.file_path}"
-        )
+    if not os.path.isfile(args.file_path):
+        print(f"ERROR: File not found: " f"{args.file_path}")
         sys.exit(1)
 
     try:
@@ -978,28 +875,17 @@ def main() -> None:
 
     except Exception as exc:
 
-        logger.exception(
-            "SAP Document AI processing failed."
-        )
+        logger.exception("SAP Document AI processing failed.")
 
-        print(
-            f"\nERROR: {exc}"
-        )
+        print(f"\nERROR: {exc}")
 
         sys.exit(1)
 
-    print(
-        "\n" + "=" * 60
-    )
+    print("\n" + "=" * 60)
 
-    print(
-        "  TRIAGE RESULT "
-        "(via SAP Document AI)"
-    )
+    print("  TRIAGE RESULT " "(via SAP Document AI)")
 
-    print(
-        "=" * 60
-    )
+    print("=" * 60)
 
     print(
         json.dumps(
@@ -1009,17 +895,11 @@ def main() -> None:
         )
     )
 
-    print(
-        "\n" + "=" * 60
-    )
+    print("\n" + "=" * 60)
 
-    print(
-        "  EVIDENCE TRAIL"
-    )
+    print("  EVIDENCE TRAIL")
 
-    print(
-        "=" * 60
-    )
+    print("=" * 60)
 
     for i, evidence in enumerate(
         result.get(
@@ -1029,9 +909,7 @@ def main() -> None:
         1,
     ):
 
-        print(
-            f"  {i:2d}. {evidence}"
-        )
+        print(f"  {i:2d}. {evidence}")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ result is checked against the pipeline contract. The step status is COMPLETED,
 SKIPPED, or FAILED from shared.statuses. Any failure returns FAILED so the
 invoice is blocked for review instead of aborting the run.
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,12 +17,19 @@ from typing import Any
 
 from messages import say
 from shared.statuses import COMPLETED, FAILED, SKIPPED
-from triage.extraction import ContractError, ExtractionError, get_engine, validate_contract
+from triage.extraction import (
+    ContractError,
+    ExtractionError,
+    get_engine,
+    validate_contract,
+)
 
 logger = logging.getLogger("sacc_agents")
 
 EXTRACTABLE = frozenset({"invoice", "credit_note"})
-ALLOWED_SUFFIXES = frozenset({".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"})  # confirm
+ALLOWED_SUFFIXES = frozenset(
+    {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
+)  # confirm
 MAX_FILE_BYTES = 20 * 1024 * 1024  # confirm
 DEFAULT_TIMEOUT_S = 120.0
 MAX_REASON_CHARS = 2000
@@ -43,7 +51,9 @@ def _empty_converted() -> dict[str, Any]:
 class ScannerExtractionAgent:
     name = "SCANNER"
 
-    def __init__(self, client: Any | None = None, *, timeout_s: float = DEFAULT_TIMEOUT_S):
+    def __init__(
+        self, client: Any | None = None, *, timeout_s: float = DEFAULT_TIMEOUT_S
+    ):
         self._client = client
         self._timeout_s = timeout_s
 
@@ -52,14 +62,18 @@ class ScannerExtractionAgent:
             self._client = get_engine()
         return self._client
 
-    def run(self, file_path: str | Path, classification: Mapping[str, Any]) -> dict[str, Any]:
+    def run(
+        self, file_path: str | Path, classification: Mapping[str, Any]
+    ) -> dict[str, Any]:
         kind = str(classification.get("document_type") or "other").strip().lower()
         if kind not in EXTRACTABLE:
             return self._result(
                 SKIPPED,
-                say("SCANNER_SKIPPED_NOT_INVOICE",
+                say(
+                    "SCANNER_SKIPPED_NOT_INVOICE",
                     "CLASSIFIER classified document as {kind}; SCANNER only processes invoices and credit notes.",
-                    kind=kind),
+                    kind=kind,
+                ),
             )
 
         path = Path(file_path)
@@ -74,15 +88,26 @@ class ScannerExtractionAgent:
         except FutureTimeout:
             return self._result(
                 FAILED,
-                say("SCANNER_TIMEOUT", "Document AI did not finish within {seconds} seconds.",
-                    seconds=f"{self._timeout_s:g}"),
+                say(
+                    "SCANNER_TIMEOUT",
+                    "Document AI did not finish within {seconds} seconds.",
+                    seconds=f"{self._timeout_s:g}",
+                ),
             )
         except ExtractionError:
             logger.warning("SCANNER engine could not process %s", path.name)
-            return self._result(FAILED, say("SCANNER_ENGINE_FAILED", "Extraction engine could not process the document."))
+            return self._result(
+                FAILED,
+                say(
+                    "SCANNER_ENGINE_FAILED",
+                    "Extraction engine could not process the document.",
+                ),
+            )
         except Exception:
             logger.exception("SCANNER engine call failed for %s", path.name)
-            return self._result(FAILED, say("SCANNER_ENGINE_ERROR", "Extraction engine error."))
+            return self._result(
+                FAILED, say("SCANNER_ENGINE_ERROR", "Extraction engine error.")
+            )
 
         raw_job = {
             "id": job.get("id"),
@@ -92,7 +117,11 @@ class ScannerExtractionAgent:
         if job.get("status") != COMPLETED:
             return self._result(
                 FAILED,
-                say("SCANNER_JOB_STATUS", "Document AI job ended with status {status}.", status=job.get("status")),
+                say(
+                    "SCANNER_JOB_STATUS",
+                    "Document AI job ended with status {status}.",
+                    status=job.get("status"),
+                ),
                 raw_job,
             )
 
@@ -100,19 +129,32 @@ class ScannerExtractionAgent:
             converted = engine.convert_results(job)
             validate_contract(converted, strict=True)
         except ContractError:
-            logger.warning("SCANNER result for %s failed the pipeline contract", path.name)
+            logger.warning(
+                "SCANNER result for %s failed the pipeline contract", path.name
+            )
             return self._result(
                 FAILED,
-                say("SCANNER_BAD_FORMAT", "Extraction result did not match the pipeline format."),
+                say(
+                    "SCANNER_BAD_FORMAT",
+                    "Extraction result did not match the pipeline format.",
+                ),
                 raw_job,
             )
         except Exception:
             logger.exception("SCANNER result conversion failed for %s", path.name)
-            return self._result(FAILED, say("SCANNER_CONVERSION_ERROR", "Result conversion error."), raw_job)
+            return self._result(
+                FAILED,
+                say("SCANNER_CONVERSION_ERROR", "Result conversion error."),
+                raw_job,
+            )
 
         return self._result(
             COMPLETED,
-            say("SCANNER_DONE", "Extraction completed with {engine}.", engine=raw_job["engine"]),
+            say(
+                "SCANNER_DONE",
+                "Extraction completed with {engine}.",
+                engine=raw_job["engine"],
+            ),
             raw_job,
             converted,
         )
@@ -128,12 +170,18 @@ class ScannerExtractionAgent:
         if not path.is_file():
             return say("SCANNER_FILE_NOT_FOUND", "Document file was not found.")
         if path.suffix.lower() not in ALLOWED_SUFFIXES:
-            return say("SCANNER_UNSUPPORTED_FILE", "Unsupported file type {suffix}.", suffix=path.suffix or "(none)")
+            return say(
+                "SCANNER_UNSUPPORTED_FILE",
+                "Unsupported file type {suffix}.",
+                suffix=path.suffix or "(none)",
+            )
         size = path.stat().st_size
         if size == 0:
             return say("SCANNER_FILE_EMPTY", "Document file is empty.")
         if size > MAX_FILE_BYTES:
-            return say("SCANNER_FILE_TOO_LARGE", "Document file exceeds the size limit.")
+            return say(
+                "SCANNER_FILE_TOO_LARGE", "Document file exceeds the size limit."
+            )
         return None
 
     @staticmethod

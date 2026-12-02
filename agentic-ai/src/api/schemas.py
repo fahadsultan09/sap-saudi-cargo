@@ -33,7 +33,9 @@ class FieldCorrection(BaseModel):
 
 class SubmitForApproval(BaseModel):
     comment: str = Field(min_length=3, max_length=2000)
-    confirmed_checks: list[Literal["vendor", "po", "tax", "duplicate"]] = Field(default_factory=list)
+    confirmed_checks: list[Literal["vendor", "po", "tax", "duplicate"]] = Field(
+        default_factory=list
+    )
 
 
 class DecisionRequest(BaseModel):

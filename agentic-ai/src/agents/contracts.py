@@ -19,8 +19,13 @@ DocumentKind = Literal[
 AgentStatus = Literal["completed", "skipped", "failed"]
 CheckState = Literal["PASS", "FAIL", "UNKNOWN", "NOT_RUN", "NOT_IMPLEMENTED"]
 AgentName = Literal[
-    "classifier", "scanner", "finance_rules", "verifier",
-    "source_check", "reconciler", "plumb",
+    "classifier",
+    "scanner",
+    "finance_rules",
+    "verifier",
+    "source_check",
+    "reconciler",
+    "plumb",
 ]
 
 
@@ -35,7 +40,9 @@ class ClassificationDecision(BaseModel):
     @field_validator("document_type", mode="before")
     @classmethod
     def normalize_document_type(cls, value: Any) -> str:
-        value = str(value or "other").strip().lower().replace("-", "_").replace(" ", "_")
+        value = (
+            str(value or "other").strip().lower().replace("-", "_").replace(" ", "_")
+        )
         aliases = {"statement": "statement_of_account"}
         value = aliases.get(value, value)
         return value if value in DocumentKind.__args__ else "other"

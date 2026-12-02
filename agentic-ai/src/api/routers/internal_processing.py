@@ -49,7 +49,9 @@ async def process_document(
     orchestrator, extended_context = build_agent_run()
     if stream:
         return StreamingResponse(
-            _progress_stream(orchestrator, extended_context, pdf_path, file_name, temp_dir),
+            _progress_stream(
+                orchestrator, extended_context, pdf_path, file_name, temp_dir
+            ),
             media_type="application/x-ndjson",
         )
     try:
@@ -82,8 +84,13 @@ async def _save_pdf(file: UploadFile, folder: Path) -> Path:
     return pdf_path
 
 
-async def _progress_stream(orchestrator: Any, extended_context: dict[str, Any] | None, pdf_path: Path,
-                           file_name: str, temp_dir: TemporaryDirectory) -> AsyncIterator[str]:
+async def _progress_stream(
+    orchestrator: Any,
+    extended_context: dict[str, Any] | None,
+    pdf_path: Path,
+    file_name: str,
+    temp_dir: TemporaryDirectory,
+) -> AsyncIterator[str]:
     """Runs the agents in a thread and yields their progress events as JSON lines."""
     events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     loop = asyncio.get_running_loop()
@@ -99,7 +106,12 @@ async def _progress_stream(orchestrator: Any, extended_context: dict[str, Any] |
             emit({"type": "result", **_response(result)})
         except Exception as exc:
             logger.exception("Document processing failed for %s", file_name)
-            emit({"type": "error", "detail": f"Document processing failed: {type(exc).__name__}"})
+            emit(
+                {
+                    "type": "error",
+                    "detail": f"Document processing failed: {type(exc).__name__}",
+                }
+            )
 
     task = loop.run_in_executor(None, work)
     try:
@@ -120,8 +132,11 @@ def _response(result: Any) -> dict[str, Any]:
     # Invoices rarely print the company code; as in SAP, it then comes from the matched PO.
     verdict = result.validation.get("source_verdict") or {}
     po_company_code = next(
-        (row["sap"] for row in verdict.get("comparisons", [])
-         if row["check"] == "company_code" and row["result"] == "NOT_ON_INVOICE"),
+        (
+            row["sap"]
+            for row in verdict.get("comparisons", [])
+            if row["check"] == "company_code" and row["result"] == "NOT_ON_INVOICE"
+        ),
         None,
     )
 
@@ -150,14 +165,9 @@ def _response(result: Any) -> dict[str, Any]:
         "fields": fields,
         "validation": result.validation,
         "triage": result.triage,
-
         # Agent results exposed to the UI
         "matching": result.matching,
         "investigation": result.investigation,
         "reconciliation": result.reconciliation,
-
-        "agent_trace": [
-            entry.model_dump()
-            for entry in result.agent_trace
-        ],
+        "agent_trace": [entry.model_dump() for entry in result.agent_trace],
     }

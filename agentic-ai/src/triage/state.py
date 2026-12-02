@@ -41,6 +41,8 @@ def initial_state(
         review_reason=None,
         confidence=0.0,
         classification_extraction=list(classification_extraction or []),
-        detailed_extraction=list(detailed_extraction or classification_extraction or []),
+        detailed_extraction=list(
+            detailed_extraction or classification_extraction or []
+        ),
         ai_core_classification=dict(ai_core_classification or {}),
     )

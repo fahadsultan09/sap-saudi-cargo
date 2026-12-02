@@ -1,4 +1,5 @@
 """Google Gemini. Timeout, retry on transient errors, fallback models, empty-output handling."""
+
 from __future__ import annotations
 
 import base64
@@ -24,7 +25,9 @@ class GeminiEngine(LLMEngine):
 
         client = genai.Client(
             api_key=os.environ["GEMINI_API_KEY"],
-            http_options=types.HttpOptions(timeout=int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))),
+            http_options=types.HttpOptions(
+                timeout=int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
+            ),
         )
         if self.use_text(doc):
             contents = self.text_prompt(doc)
@@ -35,7 +38,11 @@ class GeminiEngine(LLMEngine):
             ] + [PROMPT]
 
         primary = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-        fallbacks = [m.strip() for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash").split(",") if m.strip()]
+        fallbacks = [
+            m.strip()
+            for m in os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash").split(",")
+            if m.strip()
+        ]
         config = types.GenerateContentConfig(
             system_instruction=SYSTEM,
             temperature=0,
@@ -48,22 +55,30 @@ class GeminiEngine(LLMEngine):
         for model in dict.fromkeys([primary, *fallbacks]):
             for attempt in range(3):
                 try:
-                    with _call_lock:  # the scanner runs several threads; keep the rate limit shared
+                    with (
+                        _call_lock
+                    ):  # the scanner runs several threads; keep the rate limit shared
                         wait = _last_call.get(model, 0) + gap - time.time()
                         if wait > 0:
                             time.sleep(wait)
                         _last_call[model] = time.time()
-                    resp = client.models.generate_content(model=model, contents=contents, config=config)
+                    resp = client.models.generate_content(
+                        model=model, contents=contents, config=config
+                    )
                     if not resp.text:
                         cand = resp.candidates[0] if resp.candidates else None
-                        raise ValueError(f"empty text, finish_reason={getattr(cand, 'finish_reason', None)}")
-                    parse_llm_json(resp.text)  # truncated or invalid JSON -> try the next model
+                        raise ValueError(
+                            f"empty text, finish_reason={getattr(cand, 'finish_reason', None)}"
+                        )
+                    parse_llm_json(
+                        resp.text
+                    )  # truncated or invalid JSON -> try the next model
                     return resp.text
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"{model}: {type(e).__name__} {str(e)[:120]}")
                     logger.warning("[gemini] %s", errors[-1])
                     if is_transient(e) and attempt < 2:
-                        time.sleep(2 * 2 ** attempt)
+                        time.sleep(2 * 2**attempt)
                         continue
                     break
         raise RuntimeError("Gemini failed on all models: " + " | ".join(errors))

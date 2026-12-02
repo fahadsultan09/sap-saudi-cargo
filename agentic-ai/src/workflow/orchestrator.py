@@ -37,7 +37,13 @@ from email_intake import (
 from triage import run_triage
 from triage.config import OUTPUT_DIR
 
-from .run_log import RunLog, append_dox_fields, row_from_result, save_dox_raw, setup_logging
+from .run_log import (
+    RunLog,
+    append_dox_fields,
+    row_from_result,
+    save_dox_raw,
+    setup_logging,
+)
 
 logger = logging.getLogger("workflow")
 
@@ -61,8 +67,12 @@ def save_attachment_copy(email: EmailMessage, attachment: dict[str, Any]) -> str
     content = attachment.get("contentBytes")
     if attachment.get("isInline") or not content:
         return ""
-    folder = OUTPUT_DIR / "attachments" / (
-        f"{(email.received_date or '')[:10]}_{_safe(email.subject) or 'no-subject'}_{_safe(email.message_id[-8:])}"
+    folder = (
+        OUTPUT_DIR
+        / "attachments"
+        / (
+            f"{(email.received_date or '')[:10]}_{_safe(email.subject) or 'no-subject'}_{_safe(email.message_id[-8:])}"
+        )
     )
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (_safe(attachment.get("name", "attachment"), 120) or "attachment")
@@ -79,7 +89,9 @@ def download_attachments(emails: list[EmailMessage]) -> list[str]:
             if path:
                 logger.info("Saved %s", path)
                 saved.append(path)
-    logger.info("Downloaded %d attachment(s) to %s", len(saved), OUTPUT_DIR / "attachments")
+    logger.info(
+        "Downloaded %d attachment(s) to %s", len(saved), OUTPUT_DIR / "attachments"
+    )
     return saved
 
 
@@ -108,7 +120,9 @@ def triage_documents(
         (triage_results, errors)
     """
     if dry_run:
-        logger.info("TRIAGE: DRY RUN - skipping triage (would triage %d emails)", len(emails))
+        logger.info(
+            "TRIAGE: DRY RUN - skipping triage (would triage %d emails)", len(emails)
+        )
         return [], []
 
     from triage.ai_core import AICoreClient, classification_for_triage
@@ -120,7 +134,9 @@ def triage_documents(
     ai_client: AICoreClient | None = None
     dox_client: DocAIClient | None = None
 
-    logger.info("TRIAGE: Processing %d emails (run %s) ...", len(emails), run_log.run_id)
+    logger.info(
+        "TRIAGE: Processing %d emails (run %s) ...", len(emails), run_log.run_id
+    )
 
     for email in emails:
         logger.info("-" * 60)
@@ -147,9 +163,13 @@ def triage_documents(
             }
             started = time.time()
 
-            if attachment.get("isInline") or not att_name.lower().endswith(SUPPORTED_EXTENSIONS):
+            if attachment.get("isInline") or not att_name.lower().endswith(
+                SUPPORTED_EXTENSIONS
+            ):
                 logger.info("  Skipping attachment: %s", att_name)
-                run_log.add(**row, status="skipped", error="inline or unsupported file type")
+                run_log.add(
+                    **row, status="skipped", error="inline or unsupported file type"
+                )
                 continue
 
             temp_path = save_attachment_to_temp(attachment)
@@ -176,11 +196,17 @@ def triage_documents(
                 ai_cls = classification_for_triage(classification)
                 logger.info(
                     "  AI Core: type=%s confidence=%.2f parse=%s",
-                    ai_cls["document_type"], ai_cls["confidence"] or 0.0, ai_cls["ai_parse_status"],
+                    ai_cls["document_type"],
+                    ai_cls["confidence"] or 0.0,
+                    ai_cls["ai_parse_status"],
                 )
 
                 # 2. Document AI extraction, only for invoices / credit notes
-                converted = {"classification_extraction": [], "detailed_extraction": [], "line_items": []}
+                converted = {
+                    "classification_extraction": [],
+                    "detailed_extraction": [],
+                    "line_items": [],
+                }
                 extraction: dict[str, Any] = {}
                 dox_raw_path = ""
                 if ai_cls["document_type"] in ("invoice", "credit_note"):
@@ -192,7 +218,9 @@ def triage_documents(
                     append_dox_fields(run_log.run_id, att_name, extraction)
                     converted = DocAIClient.convert_results(extraction)
                 else:
-                    logger.info("  [2/3] Not an invoice/credit note - skipping Document AI")
+                    logger.info(
+                        "  [2/3] Not an invoice/credit note - skipping Document AI"
+                    )
 
                 # 3. Triage business rules
                 logger.info("  [3/3] Running triage ...")
@@ -227,15 +255,23 @@ def triage_documents(
             except Exception as exc:
                 logger.error("  Triage failed for '%s': %s", att_name, exc)
                 errors.append(f"Triage error for '{att_name}': {exc}")
-                run_log.add(**row, status="error", error=str(exc),
-                            duration_s=round(time.time() - started, 1))
+                run_log.add(
+                    **row,
+                    status="error",
+                    error=str(exc),
+                    duration_s=round(time.time() - started, 1),
+                )
 
             finally:
                 if os.path.exists(temp_path):
                     os.remove(temp_path)
 
-    logger.info("Triage complete: %d results, %d errors. Table: %s",
-                len(triage_results), len(errors), run_log.path)
+    logger.info(
+        "Triage complete: %d results, %d errors. Table: %s",
+        len(triage_results),
+        len(errors),
+        run_log.path,
+    )
     return triage_results, errors
 
 
@@ -294,23 +330,17 @@ def run_workflow(
         return {
             "error": intake_result["error"],
             "triage_results": [],
-            "errors": [
-                intake_result["error"]
-            ],
+            "errors": [intake_result["error"]],
         }
 
     emails = intake_result["emails"]
 
     if not emails:
 
-        logger.warning(
-            "No emails fetched — nothing to triage"
-        )
+        logger.warning("No emails fetched — nothing to triage")
 
         return {
-            "total_emails_fetched": intake_result[
-                "total_emails"
-            ],
+            "total_emails_fetched": intake_result["total_emails"],
             "triage_results_count": 0,
             "triage_results": [],
             "errors": intake_result.get(
@@ -328,9 +358,7 @@ def run_workflow(
     # Document AI extraction happens AFTER classification.
     # =============================================================
 
-    logger.info(
-        "STEP 2: Triage Agent"
-    )
+    logger.info("STEP 2: Triage Agent")
 
     triage_results, triage_errors = triage_documents(
         emails,
@@ -342,17 +370,10 @@ def run_workflow(
     # =============================================================
 
     return {
-        "total_emails_fetched": intake_result[
-            "total_emails"
-        ],
-        "triage_results_count": len(
-            triage_results
-        ),
+        "total_emails_fetched": intake_result["total_emails"],
+        "triage_results_count": len(triage_results),
         "triage_results": triage_results,
-        "errors": (
-            intake_result.get("errors", [])
-            + triage_errors
-        ),
+        "errors": (intake_result.get("errors", []) + triage_errors),
         "dry_run": dry_run,
     }
 
@@ -374,10 +395,7 @@ def run_workflow_standalone(
     """
 
     logger.info("=" * 60)
-    logger.info(
-        "STARTING EMAIL-TO-TRIAGE WORKFLOW "
-        "(STANDALONE MODE)"
-    )
+    logger.info("STARTING EMAIL-TO-TRIAGE WORKFLOW " "(STANDALONE MODE)")
     logger.info("=" * 60)
 
     if not emails:
@@ -415,8 +433,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(
         description=(
-            "Email-to-Triage Workflow: "
-            "Email Intake → AI Core → Document AI → Triage"
+            "Email-to-Triage Workflow: " "Email Intake → AI Core → Document AI → Triage"
         ),
     )
 
@@ -424,19 +441,13 @@ def main() -> None:
         "--top",
         type=int,
         default=1,
-        help=(
-            "Max emails to fetch "
-            "(default: 1 = latest only)"
-        ),
+        help=("Max emails to fetch " "(default: 1 = latest only)"),
     )
 
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=(
-            "Fetch emails only, "
-            "skip triage"
-        ),
+        help=("Fetch emails only, " "skip triage"),
     )
 
     parser.add_argument(
@@ -456,7 +467,9 @@ def main() -> None:
             print(f"ERROR: {intake['error']}")
             return
         saved = download_attachments(intake["emails"])
-        print(f"\nDownloaded {len(saved)} attachment(s) from {len(intake['emails'])} email(s):")
+        print(
+            f"\nDownloaded {len(saved)} attachment(s) from {len(intake['emails'])} email(s):"
+        )
         for p in saved:
             print(f"  {p}")
         return

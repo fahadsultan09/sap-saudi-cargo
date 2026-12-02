@@ -6,8 +6,17 @@ from triage.runner import run_triage
 
 FOLDER = Path("C:/Users/Qist Bazar/Desktop/invoice-compare/invoices")
 OUT = Path("triage_batch_summary.csv")
-FIELDS = ["file", "doc_type_guess", "extraction", "line_items", "review_required",
-          "review_reason", "missing_fields", "confidence", "error"]
+FIELDS = [
+    "file",
+    "doc_type_guess",
+    "extraction",
+    "line_items",
+    "review_required",
+    "review_reason",
+    "missing_fields",
+    "confidence",
+    "error",
+]
 
 
 def guess_type(name: str) -> str:

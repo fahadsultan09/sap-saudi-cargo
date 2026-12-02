@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import sqlite3
@@ -82,8 +81,13 @@ def setup() -> None:
                 quantity, unit_price, amount)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (
-                "4500001001", 10, "Industrial supplies", "MOCK-MAT-001",
-                "10", "100.00", "1000.00",
+                "4500001001",
+                10,
+                "Industrial supplies",
+                "MOCK-MAT-001",
+                "10",
+                "100.00",
+                "1000.00",
             ),
         )
 

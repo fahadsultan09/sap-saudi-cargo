@@ -2,6 +2,7 @@
 
 Every engine, whatever it is, produces an InvoiceExtraction. Only converter.py knows
 how to turn that into the format the triage pipeline consumes."""
+
 from __future__ import annotations
 
 import re
@@ -11,17 +12,36 @@ from dateutil import parser as _dateparser
 from pydantic import BaseModel, Field
 
 EXTRA_HEADER_FIELDS = (
-    "supply_date", "payment_terms", "payment_method",
-    "reference_invoice_number", "supplier_address", "supplier_vat_number",
-    "supplier_registration_number", "company_address", "customer_number",
-    "company_vat_number", "bank_name", "iban", "tax_rate",
-    "discount_amount", "shipping_amount",
+    "supply_date",
+    "payment_terms",
+    "payment_method",
+    "reference_invoice_number",
+    "supplier_address",
+    "supplier_vat_number",
+    "supplier_registration_number",
+    "company_address",
+    "customer_number",
+    "company_vat_number",
+    "bank_name",
+    "iban",
+    "tax_rate",
+    "discount_amount",
+    "shipping_amount",
 )
 
 HEADER_FIELDS = (
-    "invoice_number", "invoice_date", "due_date", "supplier_name", "company_name",
-    "company_code", "vendor_number", "po_number", "currency",
-    "net_amount", "tax_amount", "total_amount",
+    "invoice_number",
+    "invoice_date",
+    "due_date",
+    "supplier_name",
+    "company_name",
+    "company_code",
+    "vendor_number",
+    "po_number",
+    "currency",
+    "net_amount",
+    "tax_amount",
+    "total_amount",
 )
 AMOUNT_FIELDS = ("net_amount", "tax_amount", "total_amount")
 DATE_FIELDS = ("invoice_date", "due_date")
@@ -29,7 +49,7 @@ DATE_FIELDS = ("invoice_date", "due_date")
 
 class FieldValue(BaseModel):
     value: Optional[Union[float, str]] = None
-    confidence: Optional[float] = None            # None = model did not report a score
+    confidence: Optional[float] = None  # None = model did not report a score
     page: Optional[int] = None
     box: Optional[tuple[float, float, float, float]] = None
     basis: str = "native"
@@ -66,7 +86,11 @@ def to_number(v: Any) -> Optional[float]:
     if not s or s in {"-", ".", ","}:
         return None
     if "," in s and "." in s:
-        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+        s = (
+            s.replace(".", "").replace(",", ".")
+            if s.rfind(",") > s.rfind(".")
+            else s.replace(",", "")
+        )
     elif "," in s:
         head, _, tail = s.rpartition(",")
         s = s.replace(",", "") if len(tail) == 3 else head.replace(",", "") + "." + tail

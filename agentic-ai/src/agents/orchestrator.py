@@ -55,8 +55,14 @@ class APAgentOrchestrator:
         # Optional: needs the SAP reference data readers (see api.workflow.build_agent_run).
         self.source_check = source_check
 
-    def run(self, file_path: str | Path, file_name: str, *, extended_context: dict[str, Any] | None = None,
-            on_progress: Callable[[dict[str, Any]], None] | None = None) -> AgentWorkflowResult:
+    def run(
+        self,
+        file_path: str | Path,
+        file_name: str,
+        *,
+        extended_context: dict[str, Any] | None = None,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
+    ) -> AgentWorkflowResult:
         """on_progress receives each finished step (and each SAP data check) as it happens."""
         trace: list[AgentTrace] = []
         progress = on_progress or (lambda event: None)
@@ -70,8 +76,12 @@ class APAgentOrchestrator:
         def record(entry: AgentTrace) -> None:
             trace.append(entry)
             progress({"type": "step", "step": entry.model_dump()})
-            progress(progress_snapshot(classification, extraction, triage, matching, source_verdict))
-        
+            progress(
+                progress_snapshot(
+                    classification, extraction, triage, matching, source_verdict
+                )
+            )
+
         overall_start = time.perf_counter()
         classifier_start = time.perf_counter()
         try:
@@ -81,8 +91,11 @@ class APAgentOrchestrator:
                     agent="CLASSIFIER",
                     status="completed",
                     duration_ms=int((time.perf_counter() - classifier_start) * 1000),
-                    summary=say("CLASSIFIER_DONE", "Classified document as {document_type}.",
-                                document_type=classification.get("document_type", "other")),
+                    summary=say(
+                        "CLASSIFIER_DONE",
+                        "Classified document as {document_type}.",
+                        document_type=classification.get("document_type", "other"),
+                    ),
                     details={
                         "document_type": classification.get("document_type"),
                         "confidence": classification.get("confidence"),
@@ -96,11 +109,19 @@ class APAgentOrchestrator:
                     agent="CLASSIFIER",
                     status="failed",
                     duration_ms=int((time.perf_counter() - classifier_start) * 1000),
-                    summary=say("CLASSIFIER_FAILED", "Classification failed: {error_type}.", error_type=type(exc).__name__),
+                    summary=say(
+                        "CLASSIFIER_FAILED",
+                        "Classification failed: {error_type}.",
+                        error_type=type(exc).__name__,
+                    ),
                 )
             )
             raise RuntimeError(
-                say("CLASSIFIER_RUN_ABORTED", "CLASSIFIER classification failed: {error_type}", error_type=type(exc).__name__)
+                say(
+                    "CLASSIFIER_RUN_ABORTED",
+                    "CLASSIFIER classification failed: {error_type}",
+                    error_type=type(exc).__name__,
+                )
             ) from exc
 
         scanner_start = time.perf_counter()
@@ -111,7 +132,8 @@ class APAgentOrchestrator:
                     agent="SCANNER",
                     status=extraction.get("status", "completed"),
                     duration_ms=int((time.perf_counter() - scanner_start) * 1000),
-                    summary=extraction.get("reason") or say("SCANNER_DEFAULT_DONE", "Extraction step completed."),
+                    summary=extraction.get("reason")
+                    or say("SCANNER_DEFAULT_DONE", "Extraction step completed."),
                     details={
                         "job_id": extraction.get("raw_job", {}).get("id"),
                         "job_status": extraction.get("raw_job", {}).get("status"),
@@ -125,10 +147,20 @@ class APAgentOrchestrator:
                     agent="SCANNER",
                     status="failed",
                     duration_ms=int((time.perf_counter() - scanner_start) * 1000),
-                    summary=say("SCANNER_FAILED", "Extraction failed: {error_type}.", error_type=type(exc).__name__),
+                    summary=say(
+                        "SCANNER_FAILED",
+                        "Extraction failed: {error_type}.",
+                        error_type=type(exc).__name__,
+                    ),
                 )
             )
-            raise RuntimeError(say("SCANNER_RUN_ABORTED", "SCANNER extraction failed: {error_type}", error_type=type(exc).__name__)) from exc
+            raise RuntimeError(
+                say(
+                    "SCANNER_RUN_ABORTED",
+                    "SCANNER extraction failed: {error_type}",
+                    error_type=type(exc).__name__,
+                )
+            ) from exc
 
         rules_start = time.perf_counter()
         try:
@@ -141,7 +173,10 @@ class APAgentOrchestrator:
                     agent="FINANCE_RULES",
                     status="completed",
                     duration_ms=int((time.perf_counter() - rules_start) * 1000),
-                    summary=say("RULES_DONE", "Deterministic triage rules evaluated the classified and extracted document."),
+                    summary=say(
+                        "RULES_DONE",
+                        "Deterministic triage rules evaluated the classified and extracted document.",
+                    ),
                     details={
                         "review_required": triage.get("review_required"),
                         "rules": triage.get("finance_rules", []),
@@ -156,10 +191,20 @@ class APAgentOrchestrator:
                     agent="FINANCE_RULES",
                     status="failed",
                     duration_ms=int((time.perf_counter() - rules_start) * 1000),
-                    summary=say("RULES_FAILED", "Rule evaluation failed: {error_type}.", error_type=type(exc).__name__),
+                    summary=say(
+                        "RULES_FAILED",
+                        "Rule evaluation failed: {error_type}.",
+                        error_type=type(exc).__name__,
+                    ),
                 )
             )
-            raise RuntimeError(say("RULES_RUN_ABORTED", "Finance rules failed: {error_type}", error_type=type(exc).__name__)) from exc
+            raise RuntimeError(
+                say(
+                    "RULES_RUN_ABORTED",
+                    "Finance rules failed: {error_type}",
+                    error_type=type(exc).__name__,
+                )
+            ) from exc
 
         blocking: list[str] = []
         if triage.get("review_required"):
@@ -192,8 +237,7 @@ class APAgentOrchestrator:
         investigation: dict[str, Any] = {}
         reconciliation: dict[str, Any] = {}
         context = extended_context or {}
-        
-        
+
         run_extended = extended_context is not None
 
         converted = extraction.get("converted", {})
@@ -206,9 +250,7 @@ class APAgentOrchestrator:
         invoice_fields = dict(invoice_fields or {})
 
         if not invoice_fields.get("supplier_id"):
-            invoice_fields["supplier_id"] = (
-                invoice_fields.get("vendor_number") or ""
-            )
+            invoice_fields["supplier_id"] = invoice_fields.get("vendor_number") or ""
 
         if not invoice_fields.get("po_number"):
             invoice_fields["po_number"] = (
@@ -216,9 +258,7 @@ class APAgentOrchestrator:
             )
 
         if not invoice_fields.get("total_amount"):
-            invoice_fields["total_amount"] = (
-                invoice_fields.get("gross_amount") or ""
-            )
+            invoice_fields["total_amount"] = invoice_fields.get("gross_amount") or ""
 
         # The extracted lines live beside invoice_source, not inside it; the VERIFIER's line check needs them.
         if not invoice_fields.get("line_items"):
@@ -226,13 +266,11 @@ class APAgentOrchestrator:
 
         document_type = classification.get("document_type")
         sap_observation = context.get("sap_observation")
-        
-        
+
         # VERIFIER: run for invoices and credit notes when extended execution is enabled.
         # Missing PO/SAP evidence must remain UNKNOWN, not PASS.
         if run_extended and (
-            document_type in {"invoice", "credit_note"}
-            or "invoice_fields" in context
+            document_type in {"invoice", "credit_note"} or "invoice_fields" in context
         ):
             started = time.perf_counter()
             try:
@@ -244,16 +282,15 @@ class APAgentOrchestrator:
                     AgentTrace(
                         agent="VERIFIER",
                         status="completed",
-                        duration_ms=int(
-                            (time.perf_counter() - started) * 1000
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        summary=say(
+                            "VERIFIER_DONE",
+                            "PO check returned {result}.",
+                            result=matching.get("result", "UNKNOWN"),
                         ),
-                        summary=say("VERIFIER_DONE", "PO check returned {result}.",
-                                    result=matching.get("result", "UNKNOWN")),
                         details={
                             "reason_codes": matching.get("reason_codes", []),
-                            "missing_evidence": matching.get(
-                                "missing_evidence", []
-                            ),
+                            "missing_evidence": matching.get("missing_evidence", []),
                             "checks": {
                                 name: check.get("status")
                                 for name, check in matching.get("checks", {}).items()
@@ -263,9 +300,7 @@ class APAgentOrchestrator:
                         },
                     )
                 )
-                validation["checks"]["po"] = matching.get(
-                    "result", "UNKNOWN"
-                )
+                validation["checks"]["po"] = matching.get("result", "UNKNOWN")
                 # Line and SES results (the duplicate check is disabled for now); checks the reader could not
                 # run stay as they were.
                 for name in ("lines", "ses"):
@@ -288,10 +323,12 @@ class APAgentOrchestrator:
                     AgentTrace(
                         agent="VERIFIER",
                         status="failed",
-                        duration_ms=int(
-                            (time.perf_counter() - started) * 1000
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        summary=say(
+                            "VERIFIER_FAILED",
+                            "PO matching failed: {error_type}.",
+                            error_type=type(exc).__name__,
                         ),
-                        summary=say("VERIFIER_FAILED", "PO matching failed: {error_type}.", error_type=type(exc).__name__),
                     )
                 )
 
@@ -301,7 +338,11 @@ class APAgentOrchestrator:
 
         # SOURCE_CHECK: compare the invoice with the SAP reference data and write a verdict.
         source_verdict: dict[str, Any] = {}
-        if run_extended and self.source_check is not None and document_type in {"invoice", "credit_note"}:
+        if (
+            run_extended
+            and self.source_check is not None
+            and document_type in {"invoice", "credit_note"}
+        ):
             started = time.perf_counter()
             try:
                 source_verdict = self.source_check.run(
@@ -325,19 +366,39 @@ class APAgentOrchestrator:
                 # Only a decisive verdict (MATCH or MISMATCH) overrides the VERIFIER's live PO result;
                 # NOT_FOUND / INCOMPLETE from the Excel export must not turn a live PASS into UNKNOWN.
                 outcome = {"MATCH": "PASS", "MISMATCH": "FAIL"}
-                verifier_ran = validation["checks"]["po"] not in {"not_checked", "NOT_RUN"}
+                verifier_ran = validation["checks"]["po"] not in {
+                    "not_checked",
+                    "NOT_RUN",
+                }
                 if source_verdict["status"] in outcome or not verifier_ran:
-                    validation["checks"]["po"] = outcome.get(source_verdict["status"], "UNKNOWN")
-                supplier = next((row for row in source_verdict["comparisons"] if row["check"] == "supplier"), None)
+                    validation["checks"]["po"] = outcome.get(
+                        source_verdict["status"], "UNKNOWN"
+                    )
+                supplier = next(
+                    (
+                        row
+                        for row in source_verdict["comparisons"]
+                        if row["check"] == "supplier"
+                    ),
+                    None,
+                )
                 validation["checks"]["vendor"] = (
-                    {"MATCH": "PASS", "MISMATCH": "FAIL"}.get(supplier["result"], "UNKNOWN") if supplier else "UNKNOWN"
+                    {"MATCH": "PASS", "MISMATCH": "FAIL"}.get(
+                        supplier["result"], "UNKNOWN"
+                    )
+                    if supplier
+                    else "UNKNOWN"
                 )
             except Exception as exc:
                 logger.exception("SOURCE_CHECK failed for %s", file_name)
                 source_verdict = {
                     "agent": "SOURCE_CHECK",
                     "status": "ERROR",
-                    "summary": say("SRC_DONE_ERROR", "The SAP data check could not run: {error_type}.", error_type=type(exc).__name__),
+                    "summary": say(
+                        "SRC_DONE_ERROR",
+                        "The SAP data check could not run: {error_type}.",
+                        error_type=type(exc).__name__,
+                    ),
                     "comparisons": [],
                     "discrepancies": [],
                 }
@@ -360,35 +421,64 @@ class APAgentOrchestrator:
                 if rule_results is None:
                     rule_results = []
                     if triage.get("review_required"):
-                        rule_results.append({
-                            "rule_code": "TRIAGE_REVIEW_REQUIRED",
-                            "outcome": "FAIL",
-                            "reason": triage.get("review_reason")
-                            or say("RULE_RESULT_REVIEW", "Finance rules require review."),
-                        })
+                        rule_results.append(
+                            {
+                                "rule_code": "TRIAGE_REVIEW_REQUIRED",
+                                "outcome": "FAIL",
+                                "reason": triage.get("review_reason")
+                                or say(
+                                    "RULE_RESULT_REVIEW",
+                                    "Finance rules require review.",
+                                ),
+                            }
+                        )
 
                     if triage.get("missing_fields"):
-                        rule_results.append({
-                            "rule_code": "REQUIRED_FIELDS_MISSING",
-                            "outcome": "FAIL",
-                            "reason": say("RULE_RESULT_MISSING_FIELDS", "One or more required fields are missing."),
-                        })
+                        rule_results.append(
+                            {
+                                "rule_code": "REQUIRED_FIELDS_MISSING",
+                                "outcome": "FAIL",
+                                "reason": say(
+                                    "RULE_RESULT_MISSING_FIELDS",
+                                    "One or more required fields are missing.",
+                                ),
+                            }
+                        )
 
                     if matching and matching.get("result") in {"FAIL", "UNKNOWN"}:
-                        rule_results.append({
-                            "rule_code": "VERIFIER_PO_MATCH",
-                            "outcome": matching["result"],
-                            "reason": _reasons_text(matching.get("reason_codes", []))
-                            or say("RECON_PO_MATCH_FINDING", "PO matching requires review."),
-                        })
+                        rule_results.append(
+                            {
+                                "rule_code": "VERIFIER_PO_MATCH",
+                                "outcome": matching["result"],
+                                "reason": _reasons_text(
+                                    matching.get("reason_codes", [])
+                                )
+                                or say(
+                                    "RECON_PO_MATCH_FINDING",
+                                    "PO matching requires review.",
+                                ),
+                            }
+                        )
 
-                    if source_verdict.get("status") in {"MISMATCH", "NOT_FOUND", "ERROR"}:
-                        rule_results.append({
-                            "rule_code": "SAP_DATA_CHECK",
-                            "outcome": "FAIL" if source_verdict["status"] == "MISMATCH" else "UNKNOWN",
-                            "reason": "; ".join(source_verdict.get("discrepancies", []))
-                            or source_verdict.get("summary", ""),
-                        })
+                    if source_verdict.get("status") in {
+                        "MISMATCH",
+                        "NOT_FOUND",
+                        "ERROR",
+                    }:
+                        rule_results.append(
+                            {
+                                "rule_code": "SAP_DATA_CHECK",
+                                "outcome": (
+                                    "FAIL"
+                                    if source_verdict["status"] == "MISMATCH"
+                                    else "UNKNOWN"
+                                ),
+                                "reason": "; ".join(
+                                    source_verdict.get("discrepancies", [])
+                                )
+                                or source_verdict.get("summary", ""),
+                            }
+                        )
 
                 sap_observations = context.get("sap_observations", [])
                 if sap_observation and not sap_observations:
@@ -397,23 +487,20 @@ class APAgentOrchestrator:
                 investigation = self.reconciler.run(
                     rule_results=rule_results,
                     sap_observations=sap_observations,
-                    extraction={
-                        "missing_fields": triage.get("missing_fields", [])
-                    },
+                    extraction={"missing_fields": triage.get("missing_fields", [])},
                 )
                 record(
                     AgentTrace(
                         agent="RECONCILER",
                         status="completed",
-                        duration_ms=int(
-                            (time.perf_counter() - started) * 1000
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        summary=say(
+                            "RECON_DONE",
+                            "Investigation status: {status}.",
+                            status=investigation.get("status"),
                         ),
-                        summary=say("RECON_DONE", "Investigation status: {status}.",
-                                    status=investigation.get("status")),
                         details={
-                            "finding_count": len(
-                                investigation.get("findings", [])
-                            )
+                            "finding_count": len(investigation.get("findings", []))
                         },
                     )
                 )
@@ -429,16 +516,20 @@ class APAgentOrchestrator:
                     AgentTrace(
                         agent="RECONCILER",
                         status="failed",
-                        duration_ms=int(
-                            (time.perf_counter() - started) * 1000
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        summary=say(
+                            "RECON_FAILED",
+                            "Investigation failed: {error_type}.",
+                            error_type=type(exc).__name__,
                         ),
-                        summary=say("RECON_FAILED", "Investigation failed: {error_type}.", error_type=type(exc).__name__),
                     )
                 )
 
         # PLUMB: run only for payment advice with actual reconciliation input.
         # Payment-advice extraction is a separate integration requirement.
-        if run_extended and (document_type == "payment_advice" or "payment_advice" in context ):
+        if run_extended and (
+            document_type == "payment_advice" or "payment_advice" in context
+        ):
             started = time.perf_counter()
             payment_advice = context.get("payment_advice")
             posted_invoices = context.get("posted_invoices")
@@ -453,15 +544,14 @@ class APAgentOrchestrator:
                         AgentTrace(
                             agent="PLUMB",
                             status="completed",
-                            duration_ms=int(
-                                (time.perf_counter() - started) * 1000
+                            duration_ms=int((time.perf_counter() - started) * 1000),
+                            summary=say(
+                                "PLUMB_DONE",
+                                "Payment reconciliation candidates generated; "
+                                "no financial state changed.",
                             ),
-                            summary=say("PLUMB_DONE", "Payment reconciliation candidates generated; "
-                                                      "no financial state changed."),
                             details={
-                                "matched_count": reconciliation.get(
-                                    "matched_count", 0
-                                ),
+                                "matched_count": reconciliation.get("matched_count", 0),
                                 "unmatched_count": reconciliation.get(
                                     "unmatched_count", 0
                                 ),
@@ -480,11 +570,12 @@ class APAgentOrchestrator:
                         AgentTrace(
                             agent="PLUMB",
                             status="failed",
-                            duration_ms=int(
-                                (time.perf_counter() - started) * 1000
+                            duration_ms=int((time.perf_counter() - started) * 1000),
+                            summary=say(
+                                "PLUMB_FAILED",
+                                "Reconciliation failed: {error_type}.",
+                                error_type=type(exc).__name__,
                             ),
-                            summary=say("PLUMB_FAILED", "Reconciliation failed: {error_type}.",
-                                        error_type=type(exc).__name__),
                         )
                     )
             else:
@@ -503,9 +594,7 @@ class APAgentOrchestrator:
                 }
 
         # Include all agent results in the final validation trace.
-        validation["agent_trace"] = [
-            entry.model_dump() for entry in trace
-        ]
+        validation["agent_trace"] = [entry.model_dump() for entry in trace]
         validation["agent_flow_duration_ms"] = int(
             (time.perf_counter() - overall_start) * 1000
         )
@@ -518,7 +607,9 @@ class APAgentOrchestrator:
         }
         if matching:
             validation["agents"]["verifier"] = {
-                "status": "failed" if matching.get("status") == "ERROR" else "completed",
+                "status": (
+                    "failed" if matching.get("status") == "ERROR" else "completed"
+                ),
                 "result": matching.get("result", "UNKNOWN"),
                 "success": bool(matching.get("success", False)),
                 "reason_codes": matching.get("reason_codes", []),
@@ -526,8 +617,8 @@ class APAgentOrchestrator:
             }
         validation["matching"] = matching
         validation["investigation"] = investigation
-        validation["reconciliation"] = reconciliation    
-            
+        validation["reconciliation"] = reconciliation
+
         return AgentWorkflowResult(
             classification=classification,
             extraction=extraction,

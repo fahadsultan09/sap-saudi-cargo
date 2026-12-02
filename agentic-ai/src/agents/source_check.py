@@ -91,9 +91,17 @@ def _same_id(first: Any, second: Any) -> bool:
 
 def _english(texts: list[dict[str, Any]], *keys: str) -> str:
     """The first non-empty text of the given keys, English first (SAP language key E or EN)."""
-    ordered = sorted(texts, key=lambda text: _text(text.get("language")).upper() not in {"E", "EN"})
+    ordered = sorted(
+        texts, key=lambda text: _text(text.get("language")).upper() not in {"E", "EN"}
+    )
     return next(
-        (_text(text.get(key)) for text in ordered for key in keys if _text(text.get(key))), ""
+        (
+            _text(text.get(key))
+            for text in ordered
+            for key in keys
+            if _text(text.get(key))
+        ),
+        "",
     )
 
 
@@ -110,7 +118,13 @@ def _sentence(parts: list[str]) -> str:
 
 
 def _row(
-    check: str, label: str, invoice: Any, sap: Any, table: str, result: str, message: str
+    check: str,
+    label: str,
+    invoice: Any,
+    sap: Any,
+    table: str,
+    result: str,
+    message: str,
 ) -> dict[str, Any]:
     return {
         "check": check,
@@ -148,7 +162,8 @@ class SourceCheckAgent:
 
         live_po_found is the VERIFIER's answer from live SAP (True = the PO exists there). This agent reads
         the local Excel export, so when the export lacks a PO that live SAP has, it reports the PO as
-        existing and the other checks as incomplete instead of claiming the PO is not in SAP."""
+        existing and the other checks as incomplete instead of claiming the PO is not in SAP.
+        """
         report = on_check or (lambda row: None)
         po_number = _text(invoice.get("po_number"))
         po = self.po_reader.get_purchase_order_context(po_number) if po_number else None
@@ -158,26 +173,58 @@ class SourceCheckAgent:
                 "could not be completed because that SAP data is not available yet."
             )
             row = _row(
-                "purchase_order", "Purchase order", po_number, po_number, "SAP OData", "MATCH",
+                "purchase_order",
+                "Purchase order",
+                po_number,
+                po_number,
+                "SAP OData",
+                "MATCH",
                 f"PO {po_number} exists in SAP.",
             )
             report(row)
-            return self._verdict("INCOMPLETE", [row], po_number, {"source": "SAP_ODATA"}, summary, [], None)
+            return self._verdict(
+                "INCOMPLETE",
+                [row],
+                po_number,
+                {"source": "SAP_ODATA"},
+                summary,
+                [],
+                None,
+            )
         if po is None:
             if po_number:
-                summary = say("SRC_PO_NOT_FOUND", "PO {po_number} was not found in the SAP purchase order data.",
-                              po_number=po_number)
+                summary = say(
+                    "SRC_PO_NOT_FOUND",
+                    "PO {po_number} was not found in the SAP purchase order data.",
+                    po_number=po_number,
+                )
                 row = _row(
-                    "purchase_order", "Purchase order", po_number, "", "EKKO", "NOT_IN_SAP", summary
+                    "purchase_order",
+                    "Purchase order",
+                    po_number,
+                    "",
+                    "EKKO",
+                    "NOT_IN_SAP",
+                    summary,
                 )
             else:
-                summary = say("SRC_NO_PO_ON_INVOICE",
-                              "There is no PO number on the invoice, so it could not be checked against SAP.")
+                summary = say(
+                    "SRC_NO_PO_ON_INVOICE",
+                    "There is no PO number on the invoice, so it could not be checked against SAP.",
+                )
                 row = _row(
-                    "purchase_order", "Purchase order", "", "", "EKKO", "NOT_ON_INVOICE", summary
+                    "purchase_order",
+                    "Purchase order",
+                    "",
+                    "",
+                    "EKKO",
+                    "NOT_ON_INVOICE",
+                    summary,
                 )
             report(row)
-            return self._verdict("NOT_FOUND", [row], po_number, None, summary, [summary], None)
+            return self._verdict(
+                "NOT_FOUND", [row], po_number, None, summary, [summary], None
+            )
 
         # Same order as the UI steps: PO, supplier (incl. bank), fields, receipt, accounts.
         checks = (
@@ -211,34 +258,55 @@ class SourceCheckAgent:
                     rows.append(row)
                     report(row)
 
-        discrepancies = [row["message"] for row in rows if row["result"] in DISCREPANCY_RESULTS]
+        discrepancies = [
+            row["message"] for row in rows if row["result"] in DISCREPANCY_RESULTS
+        ]
         missing = [
             row["label"]
             for row in rows
-            if row["check"] in CORE_CHECKS and row["result"] not in {"MATCH", *DISCREPANCY_RESULTS}
+            if row["check"] in CORE_CHECKS
+            and row["result"] not in {"MATCH", *DISCREPANCY_RESULTS}
         ]
         if discrepancies:
             count = len(discrepancies)
             status, summary = (
                 "MISMATCH",
-                say("SRC_DIFFERENCES_FOUND",
+                say(
+                    "SRC_DIFFERENCES_FOUND",
                     f"{count} difference{'s' if count > 1 else ''} in invoice fields "
                     f"{'have' if count > 1 else 'has'} been found.",
-                    count=count),
+                    count=count,
+                ),
             )
         elif missing:
             status, summary = (
                 "INCOMPLETE",
-                (say("SRC_INCOMPLETE", "Could not fully check against SAP; missing: {missing}.",
-                     missing=", ".join(missing).lower())),
+                (
+                    say(
+                        "SRC_INCOMPLETE",
+                        "Could not fully check against SAP; missing: {missing}.",
+                        missing=", ".join(missing).lower(),
+                    )
+                ),
             )
         else:
             status, summary = (
                 "MATCH",
-                (say("SRC_ALL_MATCH", "All invoice fields match the SAP data; the approver can approve right away.")),
+                (
+                    say(
+                        "SRC_ALL_MATCH",
+                        "All invoice fields match the SAP data; the approver can approve right away.",
+                    )
+                ),
             )
         verdict = self._verdict(
-            status, rows, po_number, po, summary, discrepancies, self._supplier_master(po)
+            status,
+            rows,
+            po_number,
+            po,
+            summary,
+            discrepancies,
+            self._supplier_master(po),
         )
         verdict["sap_records"] = self._sap_records(po_number, po)
         return verdict
@@ -260,9 +328,11 @@ class SourceCheckAgent:
             "summary": summary,
             "po_number": po_number,
             "comparisons": rows,
-            "discrepancies": discrepancies
-            if discrepancies is not None
-            else ([summary] if status == "NOT_FOUND" else []),
+            "discrepancies": (
+                discrepancies
+                if discrepancies is not None
+                else ([summary] if status == "NOT_FOUND" else [])
+            ),
             # The PO supplier as SAP has it, for the reviewer (account numbers masked).
             "supplier": supplier,
             "sources": sorted({row["sap_table"] for row in rows} | {"EKKO"}),
@@ -282,7 +352,11 @@ class SourceCheckAgent:
                 "deleted",
                 "EKKO",
                 "MISMATCH",
-                say("SRC_PO_DELETED", "PO {po_number} is marked as deleted in SAP.", po_number=po["po_number"]),
+                say(
+                    "SRC_PO_DELETED",
+                    "PO {po_number} is marked as deleted in SAP.",
+                    po_number=po["po_number"],
+                ),
             )
         return _row(
             "purchase_order",
@@ -291,10 +365,16 @@ class SourceCheckAgent:
             po["po_number"],
             "EKKO",
             "MATCH",
-            say("SRC_PO_EXISTS", "PO {po_number} exists in SAP.", po_number=po["po_number"]),
+            say(
+                "SRC_PO_EXISTS",
+                "PO {po_number} exists in SAP.",
+                po_number=po["po_number"],
+            ),
         )
 
-    def _supplier(self, invoice: dict[str, Any], po: dict[str, Any]) -> list[dict[str, Any]]:
+    def _supplier(
+        self, invoice: dict[str, Any], po: dict[str, Any]
+    ) -> list[dict[str, Any]]:
         supplier = po.get("supplier")
         invoice_id = _text(invoice.get("supplier_id"))
         invoice_name = _text(invoice.get("supplier_name"))
@@ -307,8 +387,11 @@ class SourceCheckAgent:
                     po.get("supplier_id"),
                     "LFA1",
                     "NOT_IN_SAP",
-                    say("SRC_SUPPLIER_NOT_IN_MASTER", "The PO's supplier {supplier_id} is not in the SAP supplier master.",
-                        supplier_id=po.get("supplier_id")),
+                    say(
+                        "SRC_SUPPLIER_NOT_IN_MASTER",
+                        "The PO's supplier {supplier_id} is not in the SAP supplier master.",
+                        supplier_id=po.get("supplier_id"),
+                    ),
                 )
             ]
         sap_name = " ".join(
@@ -323,7 +406,10 @@ class SourceCheckAgent:
                 sap_label,
                 "LFA1",
                 "NOT_ON_INVOICE",
-                say("SRC_SUPPLIER_NOT_ON_INVOICE", "The invoice shows no supplier name or number."),
+                say(
+                    "SRC_SUPPLIER_NOT_ON_INVOICE",
+                    "The invoice shows no supplier name or number.",
+                ),
             )
         elif (invoice_id and not _same_id(invoice_id, supplier["supplier_id"])) or (
             invoice_name and not _same_name(invoice_name, sap_name)
@@ -335,9 +421,12 @@ class SourceCheckAgent:
                 sap_label,
                 "LFA1",
                 "MISMATCH",
-                say("SRC_SUPPLIER_DIFFERS",
+                say(
+                    "SRC_SUPPLIER_DIFFERS",
                     "In SAP the PO's supplier is {sap_supplier}; the invoice is from {invoice_supplier}.",
-                    sap_supplier=sap_label, invoice_supplier=invoice_name or invoice_id),
+                    sap_supplier=sap_label,
+                    invoice_supplier=invoice_name or invoice_id,
+                ),
             )
         else:
             row = _row(
@@ -347,7 +436,11 @@ class SourceCheckAgent:
                 sap_label,
                 "LFA1",
                 "MATCH",
-                say("SRC_SUPPLIER_MATCHES", "The supplier matches the PO's supplier {sap_supplier}.", sap_supplier=sap_label),
+                say(
+                    "SRC_SUPPLIER_MATCHES",
+                    "The supplier matches the PO's supplier {sap_supplier}.",
+                    sap_supplier=sap_label,
+                ),
             )
 
         blocks = [
@@ -367,7 +460,11 @@ class SourceCheckAgent:
                 ", ".join(blocks),
                 "LFA1",
                 "MISMATCH",
-                say("SRC_SUPPLIER_BLOCKED", "The supplier is {blocks} in SAP.", blocks=" and ".join(blocks)),
+                say(
+                    "SRC_SUPPLIER_BLOCKED",
+                    "The supplier is {blocks} in SAP.",
+                    blocks=" and ".join(blocks),
+                ),
             )
         else:
             status = _row(
@@ -393,7 +490,11 @@ class SourceCheckAgent:
                 sap_text,
                 table,
                 "NOT_ON_INVOICE",
-                say("SRC_FIELD_NOT_ON_INVOICE", "The invoice shows no {label}.", label=label.lower()),
+                say(
+                    "SRC_FIELD_NOT_ON_INVOICE",
+                    "The invoice shows no {label}.",
+                    label=label.lower(),
+                ),
             )
         if not sap_text:
             return _row(
@@ -403,7 +504,11 @@ class SourceCheckAgent:
                 "",
                 table,
                 "NOT_COMPARABLE",
-                say("SRC_FIELD_NOT_IN_SAP", "SAP has no {label} for this PO.", label=label.lower()),
+                say(
+                    "SRC_FIELD_NOT_IN_SAP",
+                    "SAP has no {label} for this PO.",
+                    label=label.lower(),
+                ),
             )
         if invoice_text.casefold() == sap_text.casefold():
             return _row(
@@ -413,7 +518,12 @@ class SourceCheckAgent:
                 sap_text,
                 table,
                 "MATCH",
-                say("SRC_FIELD_MATCHES", "{label} matches the PO ({sap_value}).", label=label, sap_value=sap_text),
+                say(
+                    "SRC_FIELD_MATCHES",
+                    "{label} matches the PO ({sap_value}).",
+                    label=label,
+                    sap_value=sap_text,
+                ),
             )
         return _row(
             check,
@@ -422,8 +532,13 @@ class SourceCheckAgent:
             sap_text,
             table,
             "MISMATCH",
-            say("SRC_FIELD_DIFFERS", "In SAP the {label} is {sap_value}; the invoice says {invoice_value}.",
-            label=label.lower(), sap_value=sap_text, invoice_value=invoice_text),
+            say(
+                "SRC_FIELD_DIFFERS",
+                "In SAP the {label} is {sap_value}; the invoice says {invoice_value}.",
+                label=label.lower(),
+                sap_value=sap_text,
+                invoice_value=invoice_text,
+            ),
         )
 
     def _amount(self, invoice: dict[str, Any], po: dict[str, Any]) -> dict[str, Any]:
@@ -456,7 +571,10 @@ class SourceCheckAgent:
                 "",
                 "EKPO",
                 "NOT_COMPARABLE",
-                say("SRC_AMOUNT_NOT_IN_SAP", "The PO's net value is not available in the SAP data."),
+                say(
+                    "SRC_AMOUNT_NOT_IN_SAP",
+                    "The PO's net value is not available in the SAP data.",
+                ),
             )
         # Each amount keeps its own currency; a currency difference is reported by its own check.
         invoice_currency = _text(invoice.get("currency")).upper() or currency
@@ -472,8 +590,12 @@ class SourceCheckAgent:
                 sap_text,
                 "EKPO",
                 "MATCH",
-                say("SRC_AMOUNT_MATCHES", "The invoice {basis} matches the PO net value ({sap_value}).",
-                    basis=basis, sap_value=sap_text),
+                say(
+                    "SRC_AMOUNT_MATCHES",
+                    "The invoice {basis} matches the PO net value ({sap_value}).",
+                    basis=basis,
+                    sap_value=sap_text,
+                ),
             )
         difference = (
             f" (difference {_amount_text(invoice_amount - sap_amount, currency)})"
@@ -487,13 +609,22 @@ class SourceCheckAgent:
             sap_text,
             "EKPO",
             "MISMATCH",
-            say("SRC_AMOUNT_DIFFERS",
+            say(
+                "SRC_AMOUNT_DIFFERS",
                 "In SAP the PO net value is {sap_value}; the invoice {basis} is {invoice_value}{difference}.",
-                sap_value=sap_text, basis=basis, invoice_value=invoice_text, difference=difference),
+                sap_value=sap_text,
+                basis=basis,
+                invoice_value=invoice_text,
+                difference=difference,
+            ),
         )
 
-    def _invoice_date(self, invoice: dict[str, Any], po: dict[str, Any]) -> dict[str, Any] | None:
-        invoice_date, po_date = _date(invoice.get("invoice_date")), _date(po.get("document_date"))
+    def _invoice_date(
+        self, invoice: dict[str, Any], po: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        invoice_date, po_date = _date(invoice.get("invoice_date")), _date(
+            po.get("document_date")
+        )
         if po_date is None:
             return None
         if invoice_date is None:
@@ -514,8 +645,12 @@ class SourceCheckAgent:
                 po_date,
                 "EKKO",
                 "MISMATCH",
-                say("SRC_DATE_BEFORE_PO", "The invoice is dated {invoice_date}, before the PO was created ({po_date}).",
-                invoice_date=invoice_date, po_date=po_date),
+                say(
+                    "SRC_DATE_BEFORE_PO",
+                    "The invoice is dated {invoice_date}, before the PO was created ({po_date}).",
+                    invoice_date=invoice_date,
+                    po_date=po_date,
+                ),
             )
         return _row(
             "invoice_date",
@@ -524,19 +659,26 @@ class SourceCheckAgent:
             po_date,
             "EKKO",
             "MATCH",
-            say("SRC_DATE_AFTER_PO", "The invoice is dated after the PO ({po_date}).", po_date=po_date),
+            say(
+                "SRC_DATE_AFTER_PO",
+                "The invoice is dated after the PO ({po_date}).",
+                po_date=po_date,
+            ),
         )
 
     def _receipts(self, po_number: str, po: dict[str, Any]) -> list[dict[str, Any]]:
         """Three-way match: a line that expects a goods receipt needs one (or an accepted
         service entry sheet)."""
         rows = []
-        sheets = self.finance_reader.get_service_entry_sheets(po_number).get("records", [])
+        sheets = self.finance_reader.get_service_entry_sheets(po_number).get(
+            "records", []
+        )
         if sheets:
             pending = [
                 _text(sheet["entry_sheet"])
                 for sheet in sheets
-                if not _text(sheet.get("acceptance")) and not _text(sheet.get("deletion_indicator"))
+                if not _text(sheet.get("acceptance"))
+                and not _text(sheet.get("deletion_indicator"))
             ]
             accepted = len(sheets) - len(pending)
             if pending:
@@ -548,8 +690,11 @@ class SourceCheckAgent:
                         f"{accepted} of {len(sheets)} accepted",
                         "ESSR",
                         "MISMATCH",
-                        say("SRC_SES_NOT_ACCEPTED", "Service entry sheet(s) {sheets} are not accepted in SAP.",
-                            sheets=", ".join(pending)),
+                        say(
+                            "SRC_SES_NOT_ACCEPTED",
+                            "Service entry sheet(s) {sheets} are not accepted in SAP.",
+                            sheets=", ".join(pending),
+                        ),
                     )
                 )
             else:
@@ -561,7 +706,10 @@ class SourceCheckAgent:
                         f"{accepted} accepted",
                         "ESSR",
                         "MATCH",
-                        say("SRC_SES_ACCEPTED", "The service entry sheets for this PO are accepted in SAP."),
+                        say(
+                            "SRC_SES_ACCEPTED",
+                            "The service entry sheets for this PO are accepted in SAP.",
+                        ),
                     )
                 )
 
@@ -592,7 +740,11 @@ class SourceCheckAgent:
                         f"{len(needing) - len(missing)} of {len(needing)} line(s)",
                         "EKBE",
                         "MISMATCH",
-                        say("SRC_GR_MISSING", "No goods receipt in SAP for PO line(s) {lines}.", lines=", ".join(missing)),
+                        say(
+                            "SRC_GR_MISSING",
+                            "No goods receipt in SAP for PO line(s) {lines}.",
+                            lines=", ".join(missing),
+                        ),
                     )
                 )
             else:
@@ -604,7 +756,10 @@ class SourceCheckAgent:
                         "1 line" if len(needing) == 1 else f"all {len(needing)} lines",
                         "EKBE",
                         "MATCH",
-                        say("SRC_GR_POSTED", "Goods receipts are posted in SAP for every PO line that needs one."),
+                        say(
+                            "SRC_GR_POSTED",
+                            "Goods receipts are posted in SAP for every PO line that needs one.",
+                        ),
                     )
                 )
         return rows
@@ -620,7 +775,11 @@ class SourceCheckAgent:
         ]
         rows = []
         gl_accounts = sorted(
-            {_text(record["gl_account"]) for record in records if _text(record.get("gl_account"))}
+            {
+                _text(record["gl_account"])
+                for record in records
+                if _text(record.get("gl_account"))
+            }
         )
         if gl_accounts:
             problems = [
@@ -640,7 +799,11 @@ class SourceCheckAgent:
                     ", ".join(gl_accounts),
                     "EKKN · SKA1",
                     "MISMATCH" if problems else "MATCH",
-                    _sentence(problems) if problems else say("SRC_GL_EXIST", "The PO's GL accounts exist in SAP."),
+                    (
+                        _sentence(problems)
+                        if problems
+                        else say("SRC_GL_EXIST", "The PO's GL accounts exist in SAP.")
+                    ),
                 )
             )
 
@@ -669,9 +832,11 @@ class SourceCheckAgent:
                     ", ".join(cc for _, cc in cost_centers),
                     "EKKN · CSKS",
                     "MISMATCH" if problems else "MATCH",
-                    _sentence(problems)
-                    if problems
-                    else say("SRC_CC_EXIST", "The PO's cost centers exist in SAP."),
+                    (
+                        _sentence(problems)
+                        if problems
+                        else say("SRC_CC_EXIST", "The PO's cost centers exist in SAP.")
+                    ),
                 )
             )
         return rows
@@ -679,29 +844,50 @@ class SourceCheckAgent:
     @staticmethod
     def _gl_problem(account: str, found: list[dict[str, Any]]) -> str:
         if not found:
-            return say("SRC_GL_NOT_IN_CHART", "GL account {account} is not in the SAP chart of accounts", account=account)
+            return say(
+                "SRC_GL_NOT_IN_CHART",
+                "GL account {account} is not in the SAP chart of accounts",
+                account=account,
+            )
         if all(
-            _text(item.get("blocked_for_posting")) or _text(item.get("mark_for_deletion"))
+            _text(item.get("blocked_for_posting"))
+            or _text(item.get("mark_for_deletion"))
             for item in found
         ):
-            return say("SRC_GL_BLOCKED", "GL account {account} is blocked or marked for deletion in SAP", account=account)
+            return say(
+                "SRC_GL_BLOCKED",
+                "GL account {account} is blocked or marked for deletion in SAP",
+                account=account,
+            )
         return ""
 
     @staticmethod
     def _cost_center_problem(cost_center: str, found: list[dict[str, Any]]) -> str:
         if not found:
-            return say("SRC_CC_NOT_IN_SAP", "Cost center {cost_center} is not in SAP", cost_center=cost_center)
-        if all((_date(item.get("valid_to")) or date.max) < date.today() for item in found):
-            return say("SRC_CC_INVALID", "Cost center {cost_center} is no longer valid in SAP", cost_center=cost_center)
+            return say(
+                "SRC_CC_NOT_IN_SAP",
+                "Cost center {cost_center} is not in SAP",
+                cost_center=cost_center,
+            )
+        if all(
+            (_date(item.get("valid_to")) or date.max) < date.today() for item in found
+        ):
+            return say(
+                "SRC_CC_INVALID",
+                "Cost center {cost_center} is no longer valid in SAP",
+                cost_center=cost_center,
+            )
         return ""
 
-    def _cost_center(self, controlling_area: str, cost_center: str) -> list[dict[str, Any]]:
+    def _cost_center(
+        self, controlling_area: str, cost_center: str
+    ) -> list[dict[str, Any]]:
         for candidate in dict.fromkeys(
             [cost_center, cost_center.zfill(10), cost_center.lstrip("0")]
         ):
-            found = self.finance_reader.get_cost_center(controlling_area, candidate).get(
-                "records", []
-            )
+            found = self.finance_reader.get_cost_center(
+                controlling_area, candidate
+            ).get("records", [])
             if found:
                 return found
         return []
@@ -724,34 +910,50 @@ class SourceCheckAgent:
             if not _text(record.get("deletion_indicator"))
         ]
         gl_accounts = []
-        accounts = {_text(r["gl_account"]) for r in assignments if _text(r.get("gl_account"))}
+        accounts = {
+            _text(r["gl_account"]) for r in assignments if _text(r.get("gl_account"))
+        }
         for account in sorted(accounts):
             found = self.finance_reader.find_gl_account(account)["records"]
             texts = [text for item in found for text in item.get("descriptions", [])]
-            gl_accounts.append({
-                "account": account,
-                "name": _english(texts, "long_text", "short_text"),
-                "problem": self._gl_problem(account, found),
-            })
+            gl_accounts.append(
+                {
+                    "account": account,
+                    "name": _english(texts, "long_text", "short_text"),
+                    "problem": self._gl_problem(account, found),
+                }
+            )
         cost_centers = []
-        for area, cost_center in sorted({
-            (_text(r.get("controlling_area")), _text(r["cost_center"]))
-            for r in assignments
-            if _text(r.get("cost_center"))
-        }):
+        for area, cost_center in sorted(
+            {
+                (_text(r.get("controlling_area")), _text(r["cost_center"]))
+                for r in assignments
+                if _text(r.get("cost_center"))
+            }
+        ):
             found = self._cost_center(area, cost_center)
-            cost_centers.append({
-                "cost_center": cost_center,
-                "name": _english(
-                    [text for item in found for text in item.get("descriptions", [])], "name"
-                ),
-                # The export keeps an empty department as the text ' '.
-                "department": next(
-                    (_text(item.get("department")).strip("' ") for item in found), ""
-                ),
-                "valid_to": next((_text(item.get("valid_to")) for item in found), ""),
-                "problem": self._cost_center_problem(cost_center, found),
-            })
+            cost_centers.append(
+                {
+                    "cost_center": cost_center,
+                    "name": _english(
+                        [
+                            text
+                            for item in found
+                            for text in item.get("descriptions", [])
+                        ],
+                        "name",
+                    ),
+                    # The export keeps an empty department as the text ' '.
+                    "department": next(
+                        (_text(item.get("department")).strip("' ") for item in found),
+                        "",
+                    ),
+                    "valid_to": next(
+                        (_text(item.get("valid_to")) for item in found), ""
+                    ),
+                    "problem": self._cost_center_problem(cost_center, found),
+                }
+            )
         return {
             "purchase_order": {
                 "po_number": po["po_number"],
@@ -770,7 +972,9 @@ class SourceCheckAgent:
                         "quantity": _text(line.get("order_quantity")),
                         "unit_price": _text(line.get("net_order_price")),
                         "net_value": _text(line.get("net_order_value")),
-                        "receipt_expected": bool(_text(line.get("goods_receipt_expected"))),
+                        "receipt_expected": bool(
+                            _text(line.get("goods_receipt_expected"))
+                        ),
                         "received": _text(line.get("item")).lstrip("0") in received,
                         "active": bool(line.get("is_active")),
                     }
@@ -796,9 +1000,9 @@ class SourceCheckAgent:
                     "currency": _text(sheet.get("currency")),
                     "accepted": bool(_text(sheet.get("acceptance"))),
                 }
-                for sheet in self.finance_reader.get_service_entry_sheets(po_number).get(
-                    "records", []
-                )
+                for sheet in self.finance_reader.get_service_entry_sheets(
+                    po_number
+                ).get("records", [])
             ],
             "gl_accounts": gl_accounts,
             "cost_centers": cost_centers,
@@ -813,13 +1017,22 @@ class SourceCheckAgent:
         return {
             "supplier_id": supplier["supplier_id"],
             "name": " ".join(
-                filter(None, [_text(supplier.get("name")), _text(supplier.get("name_2"))])
+                filter(
+                    None, [_text(supplier.get("name")), _text(supplier.get("name_2"))]
+                )
             ),
             **{
                 key: _text(supplier.get(key))
                 for key in (
-                    "street", "postal_code", "city", "region", "country", "vat_number",
-                    "telephone", "account_group", "created_on",
+                    "street",
+                    "postal_code",
+                    "city",
+                    "region",
+                    "country",
+                    "vat_number",
+                    "telephone",
+                    "account_group",
+                    "created_on",
                 )
             },
             "posting_block": bool(supplier.get("posting_block")),
@@ -828,11 +1041,17 @@ class SourceCheckAgent:
             "bank_accounts": [
                 {
                     "bank_name": next(
-                        (_text(bank.get("bank_name")) for bank in record.get("bank_records", [])),
+                        (
+                            _text(bank.get("bank_name"))
+                            for bank in record.get("bank_records", [])
+                        ),
                         "",
                     ),
                     "swift_bic": next(
-                        (_text(bank.get("swift_bic")) for bank in record.get("bank_records", [])),
+                        (
+                            _text(bank.get("swift_bic"))
+                            for bank in record.get("bank_records", [])
+                        ),
                         "",
                     ),
                     "account": _masked(record.get("bank_account")),
@@ -856,7 +1075,10 @@ class SourceCheckAgent:
                 "",
                 "LFBK",
                 "NOT_IN_SAP",
-                say("SRC_BANK_NONE", "SAP has no bank account on file for this supplier."),
+                say(
+                    "SRC_BANK_NONE",
+                    "SAP has no bank account on file for this supplier.",
+                ),
             )
         record = details["records"][0]
         bank_name = next(
@@ -874,6 +1096,9 @@ class SourceCheckAgent:
             " ".join(filter(None, [bank_name, _masked(record.get("bank_account"))])),
             "LFBK · BNKA",
             "MATCH",
-            say("SRC_BANK_ON_FILE", "SAP has {count} bank account(s) on file for this supplier.",
-                count=details["record_count"]),
+            say(
+                "SRC_BANK_ON_FILE",
+                "SAP has {count} bank account(s) on file for this supplier.",
+                count=details["record_count"],
+            ),
         )

@@ -1,4 +1,5 @@
 """Triage entry points. The developer CLI lives in scripts/, not here."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -40,7 +41,9 @@ def run_triage(
     return state["triage_result"]
 
 
-def run_triage_from_payload(raw_data: dict[str, Any], doc_index: int = 0) -> dict[str, Any]:
+def run_triage_from_payload(
+    raw_data: dict[str, Any], doc_index: int = 0
+) -> dict[str, Any]:
     normalized = normalize_payload(raw_data, doc_index)
     invoice_source = normalized["invoice_source"]
     return run_triage(

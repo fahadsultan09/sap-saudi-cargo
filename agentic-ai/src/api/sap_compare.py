@@ -37,8 +37,12 @@ def invoice_payload_from_fields(fields: dict[str, Any]) -> dict[str, Any]:
     else:
         base = dict(fields)
     return {
-        "invoice_number": _text(base.get("invoice_number") or fields.get("invoice_number")),
-        "supplier_name": _text(base.get("supplier_name") or fields.get("supplier_name")),
+        "invoice_number": _text(
+            base.get("invoice_number") or fields.get("invoice_number")
+        ),
+        "supplier_name": _text(
+            base.get("supplier_name") or fields.get("supplier_name")
+        ),
         "supplier_id": _text(base.get("supplier_id") or fields.get("supplier_id")),
         "company_code": _text(base.get("company_code") or fields.get("company_code")),
         "currency": _text(base.get("currency") or fields.get("currency")).upper(),
@@ -100,7 +104,9 @@ def run_source_verdict(fields: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
 
-def attach_comparison(fields: dict[str, Any], validation: dict[str, Any]) -> dict[str, Any]:
+def attach_comparison(
+    fields: dict[str, Any], validation: dict[str, Any]
+) -> dict[str, Any]:
     """Mutate and return validation with source_verdict / synthesized rows."""
     out = dict(validation or {})
     if out.get("source_verdict") and out.get("source_verdict", {}).get("comparisons"):

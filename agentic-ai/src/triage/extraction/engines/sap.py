@@ -1,4 +1,5 @@
 """SAP Document AI engine: adapter around the existing DocAIClient (doc_ai.py is unchanged)."""
+
 from __future__ import annotations
 
 import logging
@@ -26,18 +27,27 @@ class SapDocAIEngine(ExtractionEngine):
     @property
     def client(self) -> Any:
         if self._client is None:
-            from triage.doc_ai import DocAIClient  # lazy: only needed for the SAP engine
+            from triage.doc_ai import (
+                DocAIClient,
+            )  # lazy: only needed for the SAP engine
+
             self._client = DocAIClient(cred_file=self._cred_file)
         return self._client
 
-    def upload_and_process(self, file_path: str | Path, **_kwargs: Any) -> dict[str, Any]:
+    def upload_and_process(
+        self, file_path: str | Path, **_kwargs: Any
+    ) -> dict[str, Any]:
         try:
             raw = self.client.upload_and_process(file_path=str(file_path))
         except ExtractionError:
             raise
         except Exception as exc:
-            logger.exception("SAP Document AI request failed for %s", Path(file_path).name)
-            raise ExtractionError(f"SAP Document AI request failed: {type(exc).__name__}") from exc
+            logger.exception(
+                "SAP Document AI request failed for %s", Path(file_path).name
+            )
+            raise ExtractionError(
+                f"SAP Document AI request failed: {type(exc).__name__}"
+            ) from exc
 
         sap_status = str(raw.get("status") or "").strip().upper()
         return {

@@ -29,16 +29,25 @@ def test_unicode_survives(tmp_path):
 def test_dox_fields_table_has_confidence(tmp_path):
     from workflow.run_log import append_dox_fields
 
-    extraction = {"id": "job-1", "extraction": {
-        "headerFields": [{"name": "documentNumber", "value": "INV1", "confidence": 0.91}],
-        "lineItems": [[{"name": "description", "value": "Fuel", "confidence": 0.8}]],
-    }}
+    extraction = {
+        "id": "job-1",
+        "extraction": {
+            "headerFields": [
+                {"name": "documentNumber", "value": "INV1", "confidence": 0.91}
+            ],
+            "lineItems": [
+                [{"name": "description", "value": "Fuel", "confidence": 0.8}]
+            ],
+        },
+    }
     path = tmp_path / "dox_fields.csv"
     append_dox_fields("r1", "a.pdf", extraction, path)
     with open(path, newline="", encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     assert [(r["scope"], r["field"], r["confidence"]) for r in rows] == [
-        ("header", "documentNumber", "0.91"), ("line 1", "description", "0.8")]
+        ("header", "documentNumber", "0.91"),
+        ("line 1", "description", "0.8"),
+    ]
 
 
 def test_old_header_is_rotated_not_mixed(tmp_path):
