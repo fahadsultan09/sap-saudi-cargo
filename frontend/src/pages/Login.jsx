@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { signInUrl } from "../lib/api";
+import { signIn } from "../lib/api";
 
 export default function Login() {
   const [searchParams] = useSearchParams();
@@ -8,9 +8,24 @@ export default function Login() {
   // Only paths inside this app are allowed.
   const returnTo = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/";
 
-  // Real sign-in: the gateway sends the user to the identity provider and keeps the session.
-  function handleSignIn() {
-    window.location.href = signInUrl(returnTo);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // One login page: the gateway checks the username and password with Keycloak and keeps the session.
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await signIn(username, password);
+      window.location.replace(returnTo);
+    } catch (err) {
+      setError(err.message || "Sign-in failed. Please try again.");
+      setBusy(false);
+    }
   }
 
   return (
@@ -36,17 +51,47 @@ export default function Login() {
           </p>
         </div>
 
-        <div className="ref-login-form">
-          <button type="button" className="ref-login-submit-btn" onClick={handleSignIn}>
-            <span>Sign in</span>
+        <form className="ref-login-form" onSubmit={handleSubmit}>
+          <div className="ref-login-input-group">
+            <label className="ref-login-label" htmlFor="login-username">Username</label>
+            <input
+              id="login-username"
+              className="ref-login-input"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="ref-login-input-group">
+            <label className="ref-login-label" htmlFor="login-password">Password</label>
+            <input
+              id="login-password"
+              className="ref-login-input"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+          {error && (
+            <p role="alert" style={{ color: "#b91c1c", margin: "0 0 0.75rem", fontSize: "var(--fs-body, 12px)" }}>
+              {error}
+            </p>
+          )}
+          <button type="submit" className="ref-login-submit-btn" disabled={busy || !username || !password}>
+            <span>{busy ? "Signing in..." : "Sign in"}</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </button>
           <p className="ref-login-subtitle" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-            You will be asked for your username and password. Your role comes from your account.
+            Sign in with your account. Your role comes from your account.
           </p>
-        </div>
+        </form>
 
         <div className="ref-login-footer">
           <p>© {new Date().getFullYear()} National Foods Limited. All rights reserved.</p>
