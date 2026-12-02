@@ -21,7 +21,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from .config import APP_ENV, DB_PATH, LEASE_SECONDS, MAX_WORK_ATTEMPTS, SERVICE_API_KEY
 from .db import connect, dumps, init_db, loads, now, transaction
 from .messages import say
+from .assistant.router import router as assistant_router
 from .review_checks import review_exceptions
+from .stage_status import refresh_stage_status
 from .schemas import (
     Actor,
     AgentResult,
@@ -64,6 +66,7 @@ def service_auth(x_ap_core_key: str | None = Header(default=None)) -> None:
 PROCESSOR_ROLES = {"AP_PROCESSOR", "ADMIN"}
 APPROVER_ROLES = {"AP_APPROVER", "FINANCE_MANAGER"}
 
+app.include_router(assistant_router, dependencies=[Depends(service_auth)])
 
 def require_roles(*roles: str):
     """The person behind a call, as sent by the gateway with its service key, holding one of the roles."""
@@ -813,6 +816,7 @@ def route_case(
         {"status": next_status, "blocking": merged_validation["blocking"]},
         correlation_id,
     )
+    refresh_stage_status(c, case_id)
     return {
         "case_id": case_id,
         "status": next_status,
@@ -1368,6 +1372,7 @@ def processor_action(
             "UPDATE cases SET status=?,validation_json=?,review_reason=?,last_edited_by=?,updated_at=?,version=version+1 WHERE id=?",
             (target, dumps(validation), reason, actor.user_id, now(), case_id),
         )
+        refresh_stage_status(c, case_id)
         event(
             c,
             case_id,
@@ -1448,6 +1453,7 @@ def decide(
             "UPDATE cases SET status=?,review_reason=?,updated_at=?,version=version+1 WHERE id=?",
             (target, reason, stamp, case_id),
         )
+        refresh_stage_status(c, case_id)
         event(
             c,
             case_id,

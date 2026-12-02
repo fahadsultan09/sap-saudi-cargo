@@ -3,6 +3,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { canApprove, config, saveUserId } from "../lib/config";
 import { apiJson, signOutUrl } from "../lib/api";
 import "../reference-portal.css";
+import AssistantDrawer from "../components/AssistantDrawer";
+import AssistantWidget from "./AssistantWidget";
 
 export const ROLES = {
   APPROVER: "APPROVER",
@@ -81,6 +83,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
   const [searchResults, setSearchResults] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const user = localUser;
   const activeRole = normalizeRole(
@@ -275,7 +278,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
               <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
           </button>
-          
+
           <NavLink to="/" className="ref-brand">
             <img
               src="/national-foods-logo.svg"
@@ -311,7 +314,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                 }}
                 onFocus={() => {
                   setSearchOpen(true);
-                  getCases().catch(() => {}); // warm the cache
+                  getCases().catch(() => { }); // warm the cache
                 }}
                 onKeyDown={handleSearchKeyDown}
               />
@@ -512,7 +515,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
             </ul>
 
             {/* Sidebar Bottom: SAP S/4HANA Sync Card */}
-            <div className="ref-sidebar-footer">
+            {/* <div className="ref-sidebar-footer">
               <div className="ref-sync-card">
                 <div className="ref-sync-head">
                   <span className="ref-sync-dot"></span>
@@ -527,7 +530,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
                   <strong>98.4%</strong>
                 </div>
               </div>
-            </div>
+            </div> */}
           </aside>
         )}
 
@@ -555,6 +558,7 @@ export default function Shell({ userId, onUserChange, onSignOut, toast, session,
           {toast}
         </div>
       )}
+      <AssistantWidget position="bottom-left" />
     </div>
   );
 }

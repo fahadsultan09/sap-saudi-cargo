@@ -106,7 +106,6 @@ export default function Worklist({ config, userId, showToast }) {
                     ))}
                 </div>
             </section>
-
             <TableToolbar
                 left={
                     <>
