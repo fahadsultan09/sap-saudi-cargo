@@ -4,6 +4,7 @@
         { "method": "POST", "path": "/api/v1/cases/{id}/processor/{action}", "roles": ["AP_PROCESSOR", "ADMIN"] },
         { "method": "POST", "path": "/api/v1/cases/upload", "roles": ["AP_PROCESSOR", "ADMIN"] },
         { "method": "PATCH", "path": "/api/v1/cases/{id}/fields", "roles": ["AP_PROCESSOR", "ADMIN"] },
+        { "method": "POST", "path": "/api/v1/assistant/query", "roles": ["AP_PROCESSOR", "AP_APPROVER", "FINANCE_MANAGER", "ADMIN", "AUDITOR"] },
         { "method": "POST", "path": "/api/v1/cases/{id}/approve", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },
         { "method": "POST", "path": "/api/v1/cases/{id}/return", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },
         { "method": "POST", "path": "/api/v1/cases/{id}/reject", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },

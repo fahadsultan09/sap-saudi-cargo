@@ -20,6 +20,7 @@ from .gateway.ap_core import APCore
 from .gateway.frontend import mount_frontend
 
 from fastapi.middleware.cors import CORSMiddleware
+from .assistant import routes as assistant_routes
 
 
 @asynccontextmanager
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
 
     application.include_router(auth_routes.router)
     application.include_router(profile_routes.router)
+    application.include_router(assistant_routes.router)
     application.include_router(proxy.router)
     mount_frontend(application, settings)
     return application
