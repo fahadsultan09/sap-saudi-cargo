@@ -1,12 +1,8 @@
-import { config, getUser } from "./config";
+import { config } from "./config";
 
 function headers(extra = {}) {
-  const user = getUser();
-  return {
-    "X-User-Id": user.id || "",
-    "X-User-Role": user.role || "",
-    ...extra,
-  };
+  // The gateway sets the user from the signed-in session, so the browser sends no identity headers.
+  return { ...extra };
 }
 
 function base() {
