@@ -18,6 +18,7 @@ import {
   formatRuleTitle,
   formatStatus,
   humanizeCode,
+  humanizeSummaryText,
   statusVariant,
 } from "../constants/statuses";
 import { APP_COPY } from "../locales/en";
@@ -615,7 +616,7 @@ export default function Review({ session, clientConfig, showToast }) {
                               <line x1="12" y1="16" x2="12" y2="12"></line>
                               <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
-                            <span>{step.summary}</span>
+                            <span>{humanizeSummaryText(step.summary)}</span>
                           </div>
                         )}
 
@@ -674,10 +675,14 @@ export default function Review({ session, clientConfig, showToast }) {
                                 return (
                                   <tr key={rule.rule_id || rIdx}>
                                     <td style={{ fontWeight: 600 }}>{formatRuleTitle(rule.rule_id)}</td>
-                                    <td style={{ color: "#475569" }}>{rule.description}</td>
+                                    <td style={{ color: "#475569" }}>{humanizeSummaryText(rule.description)}</td>
                                     <td>
                                       <span className={`nfl-observed-pill ${out.badge === "warning" ? "warning" : ""}`}>
-                                        {String(rule.observed ?? "—")}
+                                        {rule.observed == null
+                                          ? "—"
+                                          : typeof rule.observed === "string"
+                                          ? humanizeSummaryText(rule.observed)
+                                          : String(rule.observed)}
                                       </span>
                                     </td>
                                     <td style={{ textAlign: "right" }}>
@@ -764,7 +769,7 @@ export default function Review({ session, clientConfig, showToast }) {
                                                 </span>
                                               )}
                                             </div>
-                                            <div className="nfl-vstep-msg">{vStep.message}</div>
+                                            <div className="nfl-vstep-msg">{humanizeSummaryText(vStep.message)}</div>
                                           </div>
                                         </div>
 
@@ -827,7 +832,7 @@ export default function Review({ session, clientConfig, showToast }) {
                                           {out.label}
                                         </span>
                                       </div>
-                                      <div className="nfl-finding-reason">{c.message}</div>
+                                      <div className="nfl-finding-reason">{humanizeSummaryText(c.message)}</div>
                                     </div>
                                   );
                                 })
@@ -840,7 +845,7 @@ export default function Review({ session, clientConfig, showToast }) {
                                     </span>
                                   </div>
                                   <div className="nfl-finding-reason">
-                                    {step.summary || "Source cross-verification completed against SAP master tables."}
+                                    {humanizeSummaryText(step.summary) || "Source cross-verification completed against SAP master tables."}
                                   </div>
                                 </div>
                               )}
@@ -869,7 +874,7 @@ export default function Review({ session, clientConfig, showToast }) {
                                             {out.label}
                                           </span>
                                         </div>
-                                        <div className="nfl-finding-reason">{f.reason}</div>
+                                        <div className="nfl-finding-reason">{humanizeSummaryText(f.reason)}</div>
                                       </div>
                                     );
                                   })}
@@ -880,10 +885,13 @@ export default function Review({ session, clientConfig, showToast }) {
                                 <div className="nfl-actions-row">
                                   <span className="nfl-actions-label">Recommended Resolution:</span>
                                   {followUpActions.map((act, aIdx) => {
+                                    const rawTarget = Array.isArray(act.for)
+                                      ? act.for.map((item) => humanizeCode(item)).join(", ")
+                                      : humanizeSummaryText(act.for);
                                     const actionText =
                                       act.label ||
-                                      (act.action && act.for
-                                        ? `${humanizeCode(act.action)}: ${humanizeCode(act.for)}`
+                                      (act.action && rawTarget
+                                        ? `${humanizeCode(act.action)}: ${rawTarget}`
                                         : humanizeCode(act.action || "Review"));
                                     return (
                                       <span key={aIdx} className="nfl-action-chip">

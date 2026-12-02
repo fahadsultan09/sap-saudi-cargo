@@ -162,3 +162,27 @@ export function formatDocumentType(docType) {
   if (!docType) return "Invoice";
   return humanizeCode(docType);
 }
+
+const SUMMARY_ENUM_TOKENS = {
+  UNKNOWN: "Not Verified",
+  NEEDS_INVESTIGATION: "Needs Investigation",
+  PO_NUMBER_MISSING: "Missing PO Number",
+  INSUFFICIENT_INPUT: "Insufficient Input",
+  SERVICE: "Service",
+  GOODS: "Goods",
+  BUSINESS_DUPLICATE: "Duplicate Invoice Check",
+  NOT_IMPLEMENTED: "Not Configured",
+  ...Object.fromEntries(Object.entries(STATUS_META).map(([k, v]) => [k, v.label])),
+  ...Object.fromEntries(Object.entries(OUTCOME_META).map(([k, v]) => [k, v.label])),
+};
+
+/** Replace leaked snake_case field keys and UPPER_SNAKE enum codes inside backend prose with readable labels. */
+export function humanizeSummaryText(text) {
+  if (!text) return "";
+  let out = String(text);
+  out = out.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => FIELD_LABELS[token] || humanizeCode(token));
+  out = out.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\b(?:UNKNOWN|SERVICE|GOODS)\b/g, (token) => {
+    return SUMMARY_ENUM_TOKENS[token] || humanizeCode(token);
+  });
+  return out;
+}

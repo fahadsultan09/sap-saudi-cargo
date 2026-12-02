@@ -84,8 +84,35 @@ async function send(method, path, body, { skipAuthRedirect = false } = {}) {
   return response;
 }
 
+const inflightGets = new Map();
+const statsCache = new Map();
+const STATS_CACHE_TTL_MS = 2500;
+
 export async function apiJson(method, path, body, options) {
-  const response = await send(method, path, body, options);
+  const upperMethod = String(method || "GET").toUpperCase();
+  if (upperMethod !== "GET") {
+    statsCache.clear();
+  } else if (path.startsWith("/api/v1/cases/stats")) {
+    const cached = statsCache.get(path);
+    if (cached && Date.now() - cached.ts < STATS_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    if (inflightGets.has(path)) {
+      return inflightGets.get(path);
+    }
+    const p = send(upperMethod, path, body, options)
+      .then(async (response) => {
+        const data = response.status === 204 ? null : await response.json();
+        statsCache.set(path, { ts: Date.now(), data });
+        return data;
+      })
+      .finally(() => {
+        inflightGets.delete(path);
+      });
+    inflightGets.set(path, p);
+    return p;
+  }
+  const response = await send(upperMethod, path, body, options);
   if (response.status === 204) return null;
   return response.json();
 }

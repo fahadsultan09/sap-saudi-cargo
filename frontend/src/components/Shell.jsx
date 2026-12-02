@@ -7,6 +7,12 @@ import { STATS_REFRESH_MS } from "../lib/constants";
 import useDebounce from "../hooks/useDebounce";
 import "../reference-portal.css";
 
+function getInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return String(parts[0] || "US").slice(0, 2).toUpperCase();
+}
+
 export default function Shell({ toast, session, clientConfig }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -278,7 +284,7 @@ export default function Shell({ toast, session, clientConfig }) {
             onClick={() => setUserMenuOpen((v) => !v)}
             title={`Signed in as: ${displayName} (${roleLabel})`}
           >
-            {displayName.slice(0, 2).toUpperCase()}
+            {getInitials(displayName)}
           </button>
         </div>
       </header>

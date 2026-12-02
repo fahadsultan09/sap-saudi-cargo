@@ -146,6 +146,7 @@ export default function App() {
 
           {/* Process / Intake */}
           <Route path="intake" element={<Process showToast={showToast} />} />
+          <Route path="process" element={<Navigate to="/intake" replace />} />
           <Route path="process/:caseId" element={<CaseRedirect />} />
           <Route path="process/new" element={<Process showToast={showToast} />} />
           <Route path="upload" element={<Navigate to="/intake" replace />} />
