@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from .auth import routes as auth_routes
 from .auth.access import AccessPolicy
 from .auth.registry import create_provider
-from .auth.sessions import MemorySessionStore
+from .auth.sessions import SqliteSessionStore
 from .client_profile import routes as profile_routes
 from .client_profile.profile import load_profile
 from .config import get_settings
@@ -31,7 +31,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.identity = create_provider(
             application.state.profile.identity, settings.oidc_client_secret, http
         )
-        application.state.sessions = MemorySessionStore()
+        application.state.sessions = SqliteSessionStore(settings.session_db_path)
         yield
 
 

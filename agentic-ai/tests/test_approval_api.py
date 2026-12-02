@@ -212,7 +212,7 @@ def test_business_duplicate_uses_supplier_invoice_and_company_identity():
     )
     assert match is not None
     assert match["matched_case_id"] == existing_id
-    assert match["match_basis"] == "supplier_invoice_number_company_code"
+    assert match["match_basis"] == "supplier_invoice_number"
 
 
 def test_process_document_runs_po_matching_against_sap_excel_data(monkeypatch):

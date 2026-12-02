@@ -1,22 +1,25 @@
-export const PROCESSING = ["RECEIVED", "PROCESSING"];
-export const NEEDS_ATTENTION = [
-  "NEEDS_REVIEW",
-  "RETURNED",
-  "PROCESSING_ERROR",
-  "READY_FOR_APPROVAL",
-  "PENDING_APPROVAL",
-];
-export const APPROVED = ["APPROVED", "POSTING", "POSTED", "POSTING_ERROR"];
-export const EDITABLE = ["NEEDS_REVIEW", "RETURNED", "PROCESSING_ERROR"];
-/** Statuses the agentic API accepts for approve / return / reject. */
-export const DECIDABLE = ["NEEDS_REVIEW", "RETURNED"];
+export {
+  ACTIONABLE_STATUSES as NEEDS_ATTENTION,
+  APPROVABLE_STATUSES,
+  CLEARED_STATUSES as APPROVED,
+  EDITABLE_STATUSES as EDITABLE,
+  PROCESSING_STATUSES as PROCESSING,
+  RETURN_REJECT_STATUSES as DECIDABLE,
+} from "../constants/statuses.js";
 
-/** KPI / board filter groups (aligned with backend-abdulahad dashboard). */
+import {
+  ACTIONABLE_STATUSES,
+  CLEARED_STATUSES,
+  PROCESSING_STATUSES,
+  RETURN_REJECT_STATUSES,
+} from "../constants/statuses.js";
+
+/** KPI / board filter groups. */
 export const CASE_GROUPS = [
-  { key: "processing", label: "In progress", statuses: PROCESSING, tone: "working" },
-  { key: "review", label: "Needs review", statuses: NEEDS_ATTENTION, tone: "review" },
-  { key: "awaiting", label: "Awaiting decision", statuses: DECIDABLE, tone: "review" },
-  { key: "approved", label: "Approved", statuses: APPROVED, tone: "approved" },
+  { key: "processing", label: "In progress", statuses: PROCESSING_STATUSES, tone: "working" },
+  { key: "review", label: "Needs review", statuses: ACTIONABLE_STATUSES, tone: "review" },
+  { key: "awaiting", label: "Awaiting decision", statuses: RETURN_REJECT_STATUSES, tone: "review" },
+  { key: "approved", label: "Approved", statuses: CLEARED_STATUSES, tone: "approved" },
   { key: "rejected", label: "Rejected", statuses: ["REJECTED"], tone: "rejected" },
 ];
 
@@ -174,8 +177,9 @@ export const REVIEW_REASONS = {
   DUPLICATE_CHECK_FAILED: "This invoice may already have been submitted.",
 };
 
-export const POLL_MS = 1500;
-export const LIST_REFRESH_MS = 3000;
+export const POLL_MS = 2000;
+export const STATS_REFRESH_MS = 30000;
+export const LIST_REFRESH_MS = 30000;
 export const UPLOAD_WATCH_MIN_MS = 5200;
 
 export const EVENT_TITLES = {

@@ -5,10 +5,9 @@ import Home from "./pages/Home";
 import Process from "./pages/Process";
 import Review from "./pages/Review";
 import Desk from "./pages/Desk";
-import Approvals from "./pages/Approvals";
-import Login from "./pages/Login";
-import { fetchSession } from "./lib/api";
-import { getUser, isAuthenticated, loadUserId, saveUserId, setAuthenticated } from "./lib/config";
+import { fetchSession, redirectToLogin, signInUrl } from "./lib/api";
+import { applyBrandingToDocument, fetchClientConfig, getDefaultClientConfig } from "./lib/clientConfig";
+import { APP_COPY } from "./locales/en";
 import NationalLoader from "./loader/NationalLoader";
 
 function CaseRedirect() {
@@ -16,12 +15,26 @@ function CaseRedirect() {
   return <Navigate to={`/cases/${caseId}`} replace />;
 }
 
+function SsoRedirect() {
+  useEffect(() => {
+    redirectToLogin();
+  }, []);
+  return (
+    <div className="ref-sso-status-page">
+      <div className="ref-sso-status-card">
+        <h1>{APP_COPY.auth.redirectingTitle}</h1>
+        <p>{APP_COPY.auth.redirectingSubtitle}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  const [userId, setUserId] = useState(loadUserId);
-  const [authed, setAuthed] = useState(isAuthenticated);
   const [toast, setToast] = useState("");
   const [session, setSession] = useState(null);
-  const [ready, setReady] = useState(false);
+  const [clientConfig, setClientConfig] = useState(getDefaultClientConfig);
+  const [authState, setAuthState] = useState("checking"); // checking | authenticated | redirecting | error
+  const [authError, setAuthError] = useState("");
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -29,101 +42,106 @@ export default function App() {
     showToast._t = window.setTimeout(() => setToast(""), 3200);
   }, []);
 
-  const refreshSession = useCallback(async () => {
-    const me = await fetchSession();
-    setSession(me);
-    return me;
+  const boot = useCallback(async () => {
+    setAuthState("checking");
+    setAuthError("");
+    const [cfgResult, sessionResult] = await Promise.allSettled([
+      fetchClientConfig(),
+      fetchSession(),
+    ]);
+
+    if (cfgResult.status === "fulfilled" && cfgResult.value) {
+      setClientConfig(cfgResult.value);
+      applyBrandingToDocument(cfgResult.value);
+    }
+
+    if (sessionResult.status === "fulfilled") {
+      const me = sessionResult.value;
+      if (me && me.userId) {
+        setSession(me);
+        setAuthState("authenticated");
+        return;
+      }
+      setAuthState("redirecting");
+      redirectToLogin();
+      return;
+    }
+
+    setAuthError(sessionResult.reason?.message || APP_COPY.auth.unavailableSubtitle);
+    setAuthState("error");
   }, []);
 
   useEffect(() => {
-    if (authed) {
-      refreshSession()
-        .catch(() => {})
-        .finally(() => setReady(true));
-    } else {
-      setReady(true);
-    }
-  }, [userId, authed, refreshSession]);
+    boot();
+  }, [boot]);
 
-  function onUserChange(id) {
-    saveUserId(id);
-    setUserId(id);
-  }
-
-  function handleSignIn(id) {
-    saveUserId(id);
-    setUserId(id);
-    setAuthenticated(true);
-    setAuthed(true);
-  }
-
-  function handleSignOut() {
-    setAuthenticated(false);
-    setAuthed(false);
-    showToast("Signed out of National Foods AP Console");
-  }
-
-  const localUser = getUser(userId);
-
-  if (!authed) {
+  if (authState === "checking" || authState === "redirecting") {
     return (
       <>
-        <NationalLoader ready={ready} />
-        <Routes>
-          <Route
-            path="/login"
-            element={<Login onSignIn={handleSignIn} showToast={showToast} />}
-          />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
+        <NationalLoader ready={false} clientConfig={clientConfig} />
+        <div className="ref-sso-status-page">
+          <div className="ref-sso-status-card">
+            <h1>{APP_COPY.auth.redirectingTitle}</h1>
+            <p>{APP_COPY.auth.redirectingSubtitle}</p>
+          </div>
+        </div>
       </>
+    );
+  }
+
+  if (authState === "error") {
+    return (
+      <div className="ref-sso-status-page">
+        <div className="ref-sso-status-card">
+          <h1>{APP_COPY.auth.unavailableTitle}</h1>
+          <p>{authError || APP_COPY.auth.unavailableSubtitle}</p>
+          <div className="ref-sso-status-actions">
+            <button type="button" className="ref-btn-approve" onClick={boot}>
+              {APP_COPY.common.retry}
+            </button>
+            <a className="ref-btn-edit" href={signInUrl("/")}>
+              {APP_COPY.auth.signInAction}
+            </a>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
     <>
-      <NationalLoader ready={ready} />
+      <NationalLoader ready={true} clientConfig={clientConfig} />
       <Routes>
-        <Route
-          path="/login"
-          element={<Login onSignIn={handleSignIn} showToast={showToast} />}
-        />
+        <Route path="/login" element={<SsoRedirect />} />
         <Route
           element={
             <Shell
-              userId={userId}
-              onUserChange={onUserChange}
-              onSignOut={handleSignOut}
               toast={toast}
               session={session}
-              localUser={localUser}
+              clientConfig={clientConfig}
             />
           }
         >
-          <Route index element={<Home userId={userId} showToast={showToast} />} />
-          <Route path="home" element={<Home userId={userId} showToast={showToast} />} />
+          <Route index element={<Home session={session} clientConfig={clientConfig} showToast={showToast} />} />
+          <Route path="home" element={<Home session={session} clientConfig={clientConfig} showToast={showToast} />} />
 
-          {/* Worklist / Desk */}
-                    <Route path="worklist" element={<Desk userId={userId} showToast={showToast} kind="invoice" />} />
-          <Route path="desk" element={<Desk userId={userId} showToast={showToast} kind="invoice" />} />
-          <Route path="credit-notes" element={<Desk userId={userId} showToast={showToast} kind="credit_note" />} />
+          {/* Worklists */}
+          <Route path="worklist" element={<Desk session={session} showToast={showToast} kind="invoice" />} />
+          <Route path="desk" element={<Desk session={session} showToast={showToast} kind="invoice" />} />
+          <Route path="credit-notes" element={<Desk session={session} showToast={showToast} kind="credit_note" />} />
 
-          {/* Approvals */}
-          <Route path="approvals" element={<Approvals userId={userId} showToast={showToast} />} />
-          <Route path="need-review" element={<Approvals userId={userId} showToast={showToast} />} />
+          {/* Review & Exceptions Queue (shared Worklist engine) */}
+          <Route path="approvals" element={<Desk session={session} showToast={showToast} kind="review_queue" />} />
+          <Route path="need-review" element={<Desk session={session} showToast={showToast} kind="review_queue" />} />
 
           {/* Case Review Detail */}
           <Route
             path="cases/:caseId"
-            element={
-              <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
-            }
+            element={<Review session={session} clientConfig={clientConfig} showToast={showToast} />}
           />
           <Route
             path="review/:caseId"
-            element={
-              <Review userId={userId} onUserChange={onUserChange} showToast={showToast} />
-            }
+            element={<Review session={session} clientConfig={clientConfig} showToast={showToast} />}
           />
 
           {/* Process / Intake */}

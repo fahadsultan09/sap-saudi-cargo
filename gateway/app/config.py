@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     http_timeout: float = Field(default=30, gt=0)
 
     # The client this deployment serves: a folder with client.json, logo and Keycloak realm.
-    client_profile: Path = Path("../clients/saudi-cargo")
+    client_profile: Path = Path("../clients/national-foods")
     # Which roles may call which /api route (like SAP's xs-app.json route scopes).
     access_rules: Path = Path("access-rules.json")
     # The address users open; login redirects come back here.
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     ap_core_service_api_key: str
     session_cookie: str = "ap_session"
     session_cookie_secure: bool = False
+    session_db_path: Path = Path("runtime_data/gateway_sessions.sqlite3")
 
 
 @lru_cache

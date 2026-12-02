@@ -18,6 +18,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ap-worker")
 
 WORKER_ID = os.getenv("AP_WORKER_ID", "local-ap-worker")
+POLL_INTERVAL_SECONDS = float(os.getenv("AP_WORKER_POLL_SECONDS", "2"))
 
 AGENTIC_AI_URL = os.getenv("AGENTIC_AI_URL", "http://127.0.0.1:8001").rstrip("/")
 
@@ -152,7 +153,7 @@ if __name__ == "__main__":
     while True:
         try:
             if not process_once():
-                time.sleep(60)
+                time.sleep(POLL_INTERVAL_SECONDS)
         except Exception:
             logger.exception("Worker loop error")
             time.sleep(5)

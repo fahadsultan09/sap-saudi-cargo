@@ -1,18 +1,32 @@
-import { config, getUser } from "./config";
+import { config } from "./config.js";
 
-function headers(extra = {}) {
-  const user = getUser();
-  return {
-    "X-User-Id": user.id || "",
-    "X-User-Role": user.role || "",
-    ...extra,
-  };
+let redirectingToLogin = false;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", () => {
+    redirectingToLogin = false;
+  });
 }
 
 function base() {
   return String(config.apiBaseUrl || "").replace(/\/+$/, "");
 }
 
+export function signOutUrl() {
+  return `${base()}/auth/logout`;
+}
+
+export function signInUrl(returnTo = "/") {
+  const safeTarget = returnTo && returnTo.startsWith("/") ? returnTo : "/";
+  return `${base()}/auth/login?returnTo=${encodeURIComponent(safeTarget)}`;
+}
+
+export function redirectToLogin() {
+  if (typeof window === "undefined" || redirectingToLogin) return;
+  redirectingToLogin = true;
+  const target = `${window.location.pathname}${window.location.search}${window.location.hash}` || "/";
+  window.location.replace(signInUrl(target));
+}
 
 async function parseBody(response) {
   try {
@@ -26,14 +40,14 @@ function messageFromBody(body) {
   const detail = body?.detail;
   if (detail && typeof detail === "object" && !Array.isArray(detail)) {
     const fields = Array.isArray(detail.fields) ? detail.fields : [];
-    const base =
+    const baseMsg =
       detail.message ||
       body?.error?.message ||
       "Some required information is missing.";
     if (fields.length) {
-      return `${base}: ${fields.join(", ")}`;
+      return `${baseMsg}: ${fields.join(", ")}`;
     }
-    return base;
+    return baseMsg;
   }
   return (
     body?.error?.message ||
@@ -43,8 +57,8 @@ function messageFromBody(body) {
   );
 }
 
-async function send(method, path, body) {
-  const opts = { method, headers: headers(), credentials: "include" };
+async function send(method, path, body, { skipAuthRedirect = false } = {}) {
+  const opts = { method, headers: {}, credentials: "include" };
   if (body instanceof FormData) {
     opts.body = body;
   } else if (body !== undefined) {
@@ -62,19 +76,22 @@ async function send(method, path, body) {
     const err = new Error(messageFromBody(parsed));
     err.status = response.status;
     err.body = parsed;
+    if (response.status === 401 && !skipAuthRedirect) {
+      redirectToLogin();
+    }
     throw err;
   }
   return response;
 }
 
-export async function apiJson(method, path, body) {
-  const response = await send(method, path, body);
+export async function apiJson(method, path, body, options) {
+  const response = await send(method, path, body, options);
   if (response.status === 204) return null;
   return response.json();
 }
 
-export async function apiBlob(path) {
-  const response = await send("GET", path);
+export async function apiBlob(path, options) {
+  const response = await send("GET", path, undefined, options);
   return response.blob();
 }
 
@@ -82,48 +99,24 @@ export function casePath(caseId) {
   return `/api/v1/cases/${encodeURIComponent(caseId)}`;
 }
 
-/** Prefer gateway session (/auth/me); fall back to agentic /api/v1/me. */
+/** Resolve current Keycloak/Gateway session. Returns null when unauthenticated (401). */
 export async function fetchSession() {
   try {
-    const me = await apiJson("GET", "/auth/me");
-    const authMode = me.authMode || (me.keycloakConfigured ? "keycloak" : "demo_session");
-    // demo_session is API-backed but still allows the local role switcher.
-    const source = authMode === "keycloak" || me.keycloakConfigured ? "gateway" : "gateway_demo";
+    const me = await apiJson("GET", "/auth/me", undefined, { skipAuthRedirect: true });
     return {
-      source,
-      authMode,
-      userId: me.userId || me.user_id || "",
-      name: me.name || me.userId || me.user_id || "Signed in",
+      source: "gateway",
+      authMode: me.authMode || "keycloak",
+      userId: me.userId || "",
+      name: me.name || me.userId || "Signed in",
       email: me.email || null,
-      roles: me.roles || (me.role ? [me.role] : []),
-      role: (me.roles && me.roles[0]) || me.role || "",
-      roleLabel: me.roleLabel || "",
+      roles: Array.isArray(me.roles) ? me.roles : me.role ? [me.role] : [],
+      role: me.role || (me.roles && me.roles[0]) || "",
+      roleLabel: me.roleLabel || me.role || "",
     };
   } catch (err) {
-    if (err?.status && err.status !== 404) {
-      // Non-404 auth errors still try agentic me with headers.
+    if (err?.status === 401) {
+      return null;
     }
+    throw err;
   }
-  try {
-    const me = await apiJson("GET", "/api/v1/me");
-    return {
-      source: "agentic",
-      authMode: "agentic",
-      userId: me.user_id || me.userId || "",
-      name: me.name || me.user_id || me.userId || "Signed in",
-      email: me.email || null,
-      roles: me.role ? [me.role] : me.roles || [],
-      role: me.role || (me.roles && me.roles[0]) || "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function signOutUrl() {
-  return `${base()}/auth/logout`;
-}
-
-export function signInUrl(returnTo = "/") {
-  return `${base()}/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
 }

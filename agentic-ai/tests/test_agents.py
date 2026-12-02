@@ -4,6 +4,8 @@ from agents.contracts import ClassificationDecision
 from agents.scanner import ScannerExtractionAgent
 from agents.orchestrator import APAgentOrchestrator
 from agents.classifier import ClassifierTriageAgent
+from triage.extraction.converter import to_pipeline_format
+from triage.extraction.schema import InvoiceExtraction
 
 
 class FakeAICore:
@@ -17,15 +19,11 @@ class FakeAICore:
 
 class FakeDocAI:
     def upload_and_process(self, file_path):
-        return {"id": "job-123", "status": "DONE", "extraction": {}}
+        return {"id": "job-123", "status": "completed", "engine": "fake-docai", "extraction": {}}
 
     @staticmethod
     def convert_results(raw):
-        return {
-            "classification_extraction": [],
-            "detailed_extraction": [],
-            "line_items": [],
-        }
+        return to_pipeline_format(InvoiceExtraction(), file_name="invoice.pdf")
 
 
 class FakeRules:
@@ -55,31 +53,39 @@ def test_scanner_skips_non_invoice_documents():
     assert result["raw_job"] == {}
 
 
-def test_orchestrator_runs_classifier_scanner_and_deterministic_rules():
+def test_orchestrator_runs_classifier_scanner_and_deterministic_rules(tmp_path):
+    pdf_path = tmp_path / "invoice.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 sample invoice")
     flow = APAgentOrchestrator(
         classifier=ClassifierTriageAgent(client=FakeAICore()),
         scanner=ScannerExtractionAgent(client=FakeDocAI()),
         rules=FakeRules(),
     )
-    result = flow.run("invoice.pdf", "invoice.pdf")
+    result = flow.run(pdf_path, "invoice.pdf")
     assert [x.agent for x in result.agent_trace] == ["CLASSIFIER", "SCANNER", "FINANCE_RULES"]
     assert result.classification["document_type"] == "invoice"
     assert result.validation["blocking"] == ["TRIAGE_REVIEW_REQUIRED"]
     assert result.validation["document_ai_job_id"] == "job-123"
 
 
-def test_orchestrator_emits_incremental_data_after_each_agent():
+def test_orchestrator_emits_incremental_data_after_each_agent(tmp_path):
+    pdf_path = tmp_path / "invoice.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 sample invoice")
     events = []
-    flow = APAgentOrchestrator(classifier=ClassifierTriageAgent(client=FakeAICore()),
-                               scanner=ScannerExtractionAgent(client=FakeDocAI()), rules=FakeRules())
-    flow.run("invoice.pdf", "invoice.pdf", on_progress=events.append)
+    flow = APAgentOrchestrator(
+        classifier=ClassifierTriageAgent(client=FakeAICore()),
+        scanner=ScannerExtractionAgent(client=FakeDocAI()),
+        rules=FakeRules(),
+    )
+    flow.run(pdf_path, "invoice.pdf", on_progress=events.append)
     snapshots = [event for event in events if event["type"] == "data"]
     assert len(snapshots) == 3
-    assert snapshots[0]["validation"]["ai_core"]["document_type"] == "invoice"
-    assert "confidence" not in snapshots[0]["validation"]
-    assert snapshots[1]["validation"]["document_ai_job_id"] == "job-123"
-    assert snapshots[2]["validation"]["confidence"] == .5
-    assert snapshots[2]["validation"]["missing_fields"] == ["invoice_number"]
+    assert snapshots[0]["document"]["document_type"] == "invoice"
+    assert "fields" not in snapshots[0]
+    assert snapshots[1]["extraction_status"] == "completed"
+    assert "fields" in snapshots[1]
+    assert snapshots[2]["review_required"] is True
+    assert snapshots[2]["missing_fields"] == ["invoice_number"]
 
 
 def test_mock_agents_do_not_fabricate_invoice_values():

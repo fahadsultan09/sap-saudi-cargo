@@ -16,7 +16,7 @@ from pathlib import Path
 logger = logging.getLogger("messages")
 
 _PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]*)\}")
-_DEFAULT_FILE = Path(__file__).resolve().parents[2] / "clients" / "saudi-cargo" / "messages.json"
+_DEFAULT_FILE = Path(__file__).resolve().parents[2] / "clients" / "national-foods" / "messages.json"
 
 _catalog: dict[str, str] = {}
 

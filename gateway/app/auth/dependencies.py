@@ -35,6 +35,7 @@ async def current_session(request: Request) -> Session:
         try:
             session.tokens = await provider.refresh(session.tokens.refresh_token)
             session.principal = await provider.principal(session.tokens)
+            sessions.update(session)
         except NotSignedIn:
             sessions.delete(session.id)
             raise

@@ -10,7 +10,7 @@ import {
   PROCESSING,
   REVIEW_REASONS,
   STATUS_PLAIN,
-} from "./constants";
+} from "./constants.js";
 
 const AGENT_ALIASES = {
   TOWER: "CLASSIFIER",
@@ -186,14 +186,17 @@ export function outcomeLabel(status) {
   return STATUS_PLAIN[status] || status || "—";
 }
 
-export function formatAmount(caseRow) {
-  const n = Number(caseRow?.total_amount);
-  if (caseRow?.total_amount == null || caseRow?.total_amount === "" || Number.isNaN(n)) {
+export function formatAmount(caseRowOrAmount, explicitCurrency) {
+  const isObj = caseRowOrAmount !== null && typeof caseRowOrAmount === "object";
+  const raw = isObj ? caseRowOrAmount.total_amount : caseRowOrAmount;
+  const currency = isObj ? caseRowOrAmount.currency : explicitCurrency;
+  const n = Number(raw);
+  if (raw == null || raw === "" || Number.isNaN(n)) {
     return "—";
   }
   return (
     n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
-    (caseRow.currency ? ` ${caseRow.currency}` : "")
+    (currency ? ` ${currency}` : "")
   );
 }
 
@@ -251,7 +254,6 @@ export function formatDateTime(iso) {
   if (!iso) return "—";
   try {
     return new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Riyadh",
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -279,7 +281,10 @@ export function permissionsFor(caseRow, canProcessRole, canApproveRole) {
   const status = caseRow?.status;
   return {
     canEdit: canProcessRole && EDITABLE.includes(status),
-    canDecide: canApproveRole && DECIDABLE.includes(status),
+    canMarkReviewed: canProcessRole && ["NEEDS_REVIEW", "RETURNED"].includes(status),
+    canRerun: canProcessRole && ["NEEDS_REVIEW", "RETURNED", "PROCESSING_ERROR", "READY_FOR_APPROVAL"].includes(status),
+    canApprove: canApproveRole && ["READY_FOR_APPROVAL", "PENDING_APPROVAL"].includes(status),
+    canDecide: canApproveRole && ["READY_FOR_APPROVAL", "PENDING_APPROVAL", "NEEDS_REVIEW", "RETURNED"].includes(status),
     isProcessing: PROCESSING.includes(status),
   };
 }

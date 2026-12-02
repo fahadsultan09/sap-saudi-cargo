@@ -272,6 +272,27 @@ def test_review_rule_history_exposes_recorded_core_results(tmp_path, monkeypatch
         assert {row["rule_code"] for row in public.json()["items"]} == {"REQUIRED_FIELDS_PRESENT", "BUSINESS_DUPLICATE"}
 
 
+def test_case_stats_returns_accurate_status_and_blocker_counts(tmp_path, monkeypatch):
+    with setup_client(tmp_path, monkeypatch) as client:
+        empty = client.get("/api/v1/cases/stats")
+        assert empty.status_code == 200 and empty.json()["total"] == 0 and empty.json()["blockers"]["missing_po"] == 0
+
+        c1 = register(client, b"stats-1").json()["case_id"]
+        c2 = register(client, b"stats-2").json()["case_id"]
+        client.post(f"/internal/v1/cases/{c1}/extraction-result", json={"fields": {**FIELDS, "po_number": "4500000101"}, "validation": {"confidence": 0.91}, "idempotency_key": "stats-e1"})
+        client.post(f"/internal/v1/cases/{c2}/extraction-result", json={"fields": {**FIELDS, "invoice_number": "INV-2", "currency": "", "po_number": ""}, "validation": {"confidence": 0.62}, "idempotency_key": "stats-e2"})
+        stats = client.get("/api/v1/cases/stats")
+        assert stats.status_code == 200
+        body = stats.json()
+        assert body["total"] == 2
+        assert body["needs_attention"] == 2
+        assert body["by_status"]["READY_FOR_APPROVAL"] == 1
+        assert body["by_status"]["NEEDS_REVIEW"] == 1
+        assert body["blockers"]["missing_po"] == 1
+        assert body["blockers"]["low_confidence"] == 1
+        assert body["blockers"]["missing_fields"] == 1
+
+
 def test_progress_displays_partial_data_without_routing_or_mutating_canonical_fields(tmp_path, monkeypatch):
     with setup_client(tmp_path, monkeypatch) as client:
         case = register(client).json()["case_id"]
