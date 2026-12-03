@@ -60,7 +60,7 @@ RULES: list[tuple[int, str, str, str]] = [
     (422, r"Total amount must be zero or more", "negative_amount",
      "Total amount cannot be negative."),
     (422, r"Currency must be a 3-letter code", "invalid_currency",
-     "Currency must be a 3-letter code, for example SAR or USD."),
+     "Currency must be a 3-letter code, for example PKR or USD."),
 ]
 
 FALLBACKS = {

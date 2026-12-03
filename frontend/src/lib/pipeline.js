@@ -204,7 +204,6 @@ export function formatDate(iso) {
   if (!iso) return "";
   try {
     return new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Riyadh",
       day: "numeric",
       month: "short",
       hour: "2-digit",
