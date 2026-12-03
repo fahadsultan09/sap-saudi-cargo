@@ -115,6 +115,7 @@ export default function Review({ session, clientConfig, showToast }) {
   const [showMatchingModal, setShowMatchingModal] = useState(false);
   const [showFieldsModal, setShowFieldsModal] = useState(false);
   const [expandedAgents, setExpandedAgents] = useState({});
+  const [barPinned, setBarPinned] = useState(false);
 
   function toggleAgent(key, defaultState = false) {
     setExpandedAgents((prev) => {
@@ -941,7 +942,7 @@ export default function Review({ session, clientConfig, showToast }) {
         </section>
       )}
 
-      <footer className="ref-decision-bar">
+      <footer className={`ref-decision-bar ${barPinned ? "is-pinned" : ""}`}>
         <div className="ref-decision-info">
           <div className="ref-decision-role-wrap">
             <span>Role:</span>
@@ -1093,6 +1094,20 @@ export default function Review({ session, clientConfig, showToast }) {
               )}
             </>
           )}
+
+          <button
+            type="button"
+            className={`ref-pin-toggle-btn ${barPinned ? "active" : ""}`}
+            aria-pressed={barPinned}
+            title={barPinned ? "Unpin bar to keep it at the bottom of the page" : "Pin bar so it floats while scrolling"}
+            onClick={() => setBarPinned((prev) => !prev)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+            </svg>
+            <span>{barPinned ? "Unpin" : "Pin"}</span>
+          </button>
         </div>
       </footer>
 

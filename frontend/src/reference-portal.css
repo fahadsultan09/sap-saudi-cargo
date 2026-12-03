@@ -1918,11 +1918,9 @@ code, kbd, samp {
   font-size: var(--type-caption);
 }
 
-/* Decision Bottom Floating Bar */
+/* Decision Bottom Bar (unpinned at page bottom by default; floats when .is-pinned) */
 .ref-decision-bar {
-  position: sticky;
-  bottom: 1.5rem;
-  z-index: 50;
+  position: static;
   background: rgba(26, 18, 21, 0.92);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1937,6 +1935,38 @@ code, kbd, samp {
   flex-wrap: wrap;
   margin-top: 2rem;
   color: #ffffff;
+}
+
+.ref-decision-bar.is-pinned {
+  position: sticky;
+  bottom: 1.5rem;
+  z-index: 50;
+}
+
+.ref-pin-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ref-pin-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.ref-pin-toggle-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fde68a;
 }
 
 .ref-decision-info {
