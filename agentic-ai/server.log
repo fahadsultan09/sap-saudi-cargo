@@ -1,0 +1,5 @@
+INFO:     Started server process [5448]
+INFO:     Waiting for application startup.
+INFO:ap_api:AP workflow API started, env=development auth_mode=dev
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8001 (Press CTRL+C to quit)

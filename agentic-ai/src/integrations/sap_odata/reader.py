@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .client import ODataClient, ODataError, odata_quote
+from ..sap_excel.po_history import load_codes_from_env, summarise_history
 from .config import ODataConfig
 
 SOURCE = "SAP_ODATA"
@@ -35,6 +36,11 @@ def _single(values: list[str]) -> str | None:
     """The one distinct value, or None when there is none or the records disagree."""
     distinct = {v for v in values if v}
     return next(iter(distinct)) if len(distinct) == 1 else None
+
+
+def _pad(value: Any) -> str:
+    text = _text(value)
+    return text.zfill(10) if text.isdigit() else text
 
 
 class ODataSAPReader:
@@ -242,4 +248,162 @@ class ODataSAPReader:
             "source": SOURCE,
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "snapshot_hash": hashlib.sha256(snapshot.encode("utf-8")).hexdigest(),
+        }
+
+    # ---- vendor master and vendor bank (used by the SCANNER checks) ----------------------------
+    def get_vendor(self, vendor_id: str) -> dict[str, Any] | None:
+        f, c = self.config.fields, self.config
+        vendor = _pad(vendor_id)
+        if not vendor:
+            return None
+        records = self._fetch(
+            "vendor",
+            vendor,
+            c.vendor_service,
+            c.vendor_entity_set,
+            {"$filter": f"{f['vendor_id']} eq '{odata_quote(vendor)}'"},
+        )
+        if not records:
+            return None
+        r = records[0]
+        return {
+            "vendor_id": vendor,
+            "name": _text(r.get(f["vendor_name"])),
+            "country": _text(r.get(f["vendor_country"])).upper(),
+        }
+
+    def get_vendor_bank_accounts(self, vendor_id: str) -> list[dict[str, Any]]:
+        f, c = self.config.fields, self.config
+        vendor = _pad(vendor_id)
+        if not vendor:
+            return []
+        records = self._fetch(
+            "vendor_bank",
+            vendor,
+            c.bank_service,
+            c.bank_entity_set,
+            {"$filter": f"{f['bank_vendor']} eq '{odata_quote(vendor)}'"},
+        )
+        return [
+            {
+                "bank_key": _text(r.get(f["bank_key"])),
+                "account": _text(r.get(f["bank_account"])),
+                "iban": "".join(_text(r.get(f["bank_iban"])).split()).upper(),
+            }
+            for r in records
+        ]
+
+    # ---- PO candidate search and PO history (used by the VERIFIER's PO discovery) ----------------
+    def _header_records(self, supplier: str, company: str) -> list[dict[str, Any]]:
+        f, c = self.config.fields, self.config
+        clauses = [f"{f['head_supplier']} eq '{odata_quote(supplier)}'"]
+        if company:
+            clauses.append(f"{f['head_company_code']} eq '{odata_quote(company)}'")
+        return self._fetch(
+            "po_header",
+            f"{supplier}|{company}",
+            c.po_header_service,
+            c.po_header_entity_set,
+            {"$filter": " and ".join(clauses)},
+        )
+
+    def _item_records(self, po: str) -> list[dict[str, Any]]:
+        f, c = self.config.fields, self.config
+        return self._fetch(
+            "po_item",
+            po,
+            c.po_item_service,
+            c.po_item_entity_set,
+            {"$filter": f"{f['item_po']} eq '{odata_quote(po)}'"},
+        )
+
+    def _history_records(self, po: str) -> list[dict[str, Any]]:
+        f, c = self.config.fields, self.config
+        return self._fetch(
+            "po_history",
+            po,
+            c.po_history_service,
+            c.po_history_entity_set,
+            {"$filter": f"{f['hist_po']} eq '{odata_quote(po)}'"},
+        )
+
+    def find_purchase_orders(
+        self,
+        supplier_id: str,
+        company_code: str = "",
+        *,
+        currency: str | None = None,
+        invoice_amount: Any = None,
+        invoice_date: Any = None,
+        invoice_lines: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Candidate POs for a supplier, in the same shape as the Excel reader.
+
+        Deleted POs and other currencies are returned too; PO discovery filters them out. The
+        amount, date and invoice lines are accepted for the verifier's signature and used only
+        for ranking, never to select a PO.
+        """
+        f = self.config.fields
+        supplier = _pad(supplier_id)
+        if not supplier:
+            return []
+        company = _text(company_code)
+        candidates = []
+        for header in self._header_records(supplier, company):
+            po = _pad(header.get(f["head_po"]))
+            if not po:
+                continue
+            lines = [
+                {
+                    "item": _text(item.get(f["item_item"])),
+                    "description": _text(item.get(f["item_text"])),
+                    "is_active": True,
+                    "net_order_value": _amount(item.get(f["item_net_value"])),
+                }
+                for item in self._item_records(po)
+                if not _text(item.get(f["item_deleted"]))
+            ]
+            values = [line["net_order_value"] for line in lines]
+            complete = bool(values) and all(v is not None for v in values)
+            total = (
+                str(sum((Decimal(v) for v in values), Decimal("0")))
+                if complete
+                else None
+            )
+            candidates.append(
+                {
+                    "purchasing_document": po,
+                    "supplier": _pad(header.get(f["head_supplier"])),
+                    "company_code": _text(header.get(f["head_company_code"])),
+                    "currency": _text(header.get(f["head_currency"])),
+                    "deletion_indicator": _text(header.get(f["head_deleted"])),
+                    "document_type": _text(header.get(f["head_type"])),
+                    "document_date": _text(header.get(f["head_date"])),
+                    "net_value": total,
+                    "short_text": " ".join(
+                        line["description"] for line in lines
+                    ).strip(),
+                    "lines": lines,
+                    "source": SOURCE,
+                }
+            )
+        return candidates
+
+    def get_po_history(self, po_number: str) -> dict[str, Any]:
+        """Receipt and invoice history for one PO, classified with config/ekbe_codes.json."""
+        f = self.config.fields
+        po = _pad(po_number)
+        rows = [
+            {
+                "event_type": _text(r.get(f["hist_event"])),
+                "history_category": _text(r.get(f["hist_category"])),
+                "quantity": _text(r.get(f["hist_quantity"])),
+                "amount": _text(r.get(f["hist_amount"])),
+            }
+            for r in self._history_records(po)
+        ]
+        return {
+            "po_number": po,
+            **summarise_history(rows, load_codes_from_env()),
+            "source": SOURCE,
         }

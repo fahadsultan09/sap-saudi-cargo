@@ -26,7 +26,8 @@ class GeminiEngine(LLMEngine):
         client = genai.Client(
             api_key=os.environ["GEMINI_API_KEY"],
             http_options=types.HttpOptions(
-                timeout=int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
+                timeout=int(float(os.getenv("GEMINI_TIMEOUT_S", "60")) * 1000),
+                retryOptions=types.HttpRetryOptions(attempts=1),
             ),
         )
         if self.use_text(doc):
@@ -70,6 +71,7 @@ class GeminiEngine(LLMEngine):
                         raise ValueError(
                             f"empty text, finish_reason={getattr(cand, 'finish_reason', None)}"
                         )
+
                     parse_llm_json(
                         resp.text
                     )  # truncated or invalid JSON -> try the next model

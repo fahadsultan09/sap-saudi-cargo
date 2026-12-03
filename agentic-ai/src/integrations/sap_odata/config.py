@@ -52,6 +52,35 @@ DEFAULT_FIELDS: dict[str, str] = {
     "inv_status": "SupplierInvoiceStatus",
     "inv_amount": "InvoiceGrossAmount",
     "inv_currency": "DocumentCurrency",
+    # Vendor master and vendor bank (used by the SCANNER checks)
+    "vendor_id": "Supplier",
+    "vendor_name": "SupplierName",
+    "vendor_country": "Country",
+    "bank_vendor": "BusinessPartner",
+    "bank_key": "BankIdentification",
+    "bank_account": "BankAccount",
+    "bank_iban": "IBAN",
+    # PO header, PO items and PO history (candidate search and history). These are standard
+    # SAP API names; verify them against your services and override with SAP_ODATA_FIELD_MAP.
+    "head_po": "PurchaseOrder",
+    "head_supplier": "Supplier",
+    "head_company_code": "CompanyCode",
+    "head_currency": "DocumentCurrency",
+    "head_type": "PurchaseOrderType",
+    "head_date": "PurchaseOrderDate",
+    "head_deleted": "PurchasingDocumentDeletionCode",
+    "item_po": "PurchaseOrder",
+    "item_item": "PurchaseOrderItem",
+    "item_text": "PurchaseOrderItemText",
+    "item_net_value": "NetAmount",
+    "item_deleted": "PurchasingDocumentDeletionCode",
+    "hist_po": "PurchaseOrder",
+    "hist_item": "PurchaseOrderItem",
+    "hist_event": "EventType",
+    "hist_category": "PurchasingHistoryCategory",
+    "hist_quantity": "Quantity",
+    "hist_amount": "Amount",
+    "hist_date": "PostingDate",
 }
 
 
@@ -80,6 +109,18 @@ class ODataConfig:
     po_lines_entity_set: str = "ZADDO_PO_SERVICE_LINE"
     invoice_service: str = "Z_ADDO_SUPPLIER_INVOICE_SRV"
     invoice_entity_set: str = "SupplierInvoiceSet"
+    # Vendor master and bank services. Empty = switched off; the checks then report NOT_CHECKED.
+    vendor_service: str = ""
+    vendor_entity_set: str = ""
+    bank_service: str = ""
+    bank_entity_set: str = ""
+    # PO header, PO items and PO history. Empty = switched off; candidate search then reports SAP unavailable.
+    po_header_service: str = ""
+    po_header_entity_set: str = ""
+    po_item_service: str = ""
+    po_item_entity_set: str = ""
+    po_history_service: str = ""
+    po_history_entity_set: str = ""
     # The department view also returns contracts (category K); only this category counts as a PO. Empty = no filter.
     po_category: str = "F"
     # SAP's services give no PO company code. True = a missing company code no longer blocks PASS
@@ -89,11 +130,6 @@ class ODataConfig:
     amount_tolerance: str = "0.01"
     ses_accepted_status: str = "30"
     fields: Mapping[str, str] = field(default_factory=lambda: dict(DEFAULT_FIELDS))
-
-    @property
-    def verify(self) -> bool | str:
-        """Value for httpx `verify`: a CA bundle path, or True/False."""
-        return self.ca_bundle or self.verify_tls
 
     def missing_settings(self) -> list[str]:
         missing = []
@@ -160,6 +196,28 @@ class ODataConfig:
                 "SAP_ODATA_INVOICE_ENTITY_SET", defaults.invoice_entity_set
             ),
             po_category=get("SAP_ODATA_PO_CATEGORY", defaults.po_category),
+            vendor_service=get("SAP_ODATA_VENDOR_SERVICE", defaults.vendor_service),
+            vendor_entity_set=get(
+                "SAP_ODATA_VENDOR_ENTITY_SET", defaults.vendor_entity_set
+            ),
+            bank_service=get("SAP_ODATA_BANK_SERVICE", defaults.bank_service),
+            bank_entity_set=get("SAP_ODATA_BANK_ENTITY_SET", defaults.bank_entity_set),
+            po_header_service=get(
+                "SAP_ODATA_PO_HEADER_SERVICE", defaults.po_header_service
+            ),
+            po_header_entity_set=get(
+                "SAP_ODATA_PO_HEADER_ENTITY_SET", defaults.po_header_entity_set
+            ),
+            po_item_service=get("SAP_ODATA_PO_ITEM_SERVICE", defaults.po_item_service),
+            po_item_entity_set=get(
+                "SAP_ODATA_PO_ITEM_ENTITY_SET", defaults.po_item_entity_set
+            ),
+            po_history_service=get(
+                "SAP_ODATA_PO_HISTORY_SERVICE", defaults.po_history_service
+            ),
+            po_history_entity_set=get(
+                "SAP_ODATA_PO_HISTORY_ENTITY_SET", defaults.po_history_entity_set
+            ),
             skip_company_code=_flag(e.get("SAP_ODATA_SKIP_COMPANY_CODE"), False),
             amount_tolerance=get(
                 "SAP_ODATA_AMOUNT_TOLERANCE", defaults.amount_tolerance

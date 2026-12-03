@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import uuid
 from pathlib import Path
 from typing import Any
@@ -9,14 +8,12 @@ from agents.review_policy import decide_review
 
 from .config import AGENT_MODE, SAP_PROCESSING_ENABLED
 from .database import audit, connect, json_dump, row_to_case, utc_now
-from .sap_compare import attach_comparison
 
 from agents.orchestrator import APAgentOrchestrator
+from agents.scanner import ScannerExtractionAgent
 from agents.source_check import SourceCheckAgent
 from agents.verifier import VerifierMatchingAgent
-from integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
-from integrations.excel_sap_reader import ExcelSAPReadOnlyReader
-from integrations.sap_odata import ODataConfig, ODataSAPReader
+from integrations.sap_reader import build_sap_reader
 
 logger = logging.getLogger("ap_workflow")
 
@@ -469,36 +466,19 @@ def _build_workflow_report(
 
 
 def build_agent_run() -> tuple[APAgentOrchestrator, dict[str, Any] | None]:
-    """The agents for AGENT_MODE, plus the context that switches on VERIFIER, SOURCE_CHECK and
-    RECONCILER.
-
-    VERIFIER and SOURCE_CHECK read the local SAP Excel exports read-only, so PO matching and the
-    SAP data check also run with the mock CLASSIFIER/SCANNER agents.
-    """
-    if AGENT_MODE not in {"mock", "sap"}:
+    """The agents for AGENT_MODE. VERIFIER and SOURCE_CHECK read SAP through build_sap_reader(),
+    which follows SAP_SOURCE (excel now, odata later)."""
+    if AGENT_MODE != "sap":
         return APAgentOrchestrator(), None
-    po_reader = ExcelSAPReadOnlyReader()
-    # Live SAP OData for the VERIFIER when SAP_ODATA_ENABLED=true; otherwise the Excel exports as before.
-    odata_config = ODataConfig.from_env()
-    verifier_reader = (
-        ODataSAPReader(odata_config) if odata_config.enabled else po_reader
+    sap_reader = build_sap_reader()
+    return (
+        APAgentOrchestrator(
+            scanner=ScannerExtractionAgent(sap_reader=sap_reader),
+            verifier=VerifierMatchingAgent(sap_reader=sap_reader),
+            source_check=SourceCheckAgent(sap_reader, sap_reader),
+        ),
+        {},
     )
-    sap_agents = {
-        "verifier": VerifierMatchingAgent(sap_reader=verifier_reader),
-        "source_check": SourceCheckAgent(po_reader, ExcelSAPFinanceReader()),
-    }
-    if AGENT_MODE == "mock":
-        from agents.mock_agents import MockClassifierAgent, MockScannerAgent
-
-        return (
-            APAgentOrchestrator(
-                classifier=MockClassifierAgent(),
-                scanner=MockScannerAgent(),
-                **sap_agents,
-            ),
-            {},
-        )
-    return APAgentOrchestrator(**sap_agents), {}
 
 
 def process_case(case_id: str) -> None:

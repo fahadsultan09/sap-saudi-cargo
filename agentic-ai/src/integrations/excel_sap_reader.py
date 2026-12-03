@@ -126,6 +126,222 @@ class ExcelSAPReadOnlyReader:
 
         return digest.hexdigest()
 
+    def find_purchase_orders(
+        self,
+        supplier_id: str,
+        company_code: str,
+        currency: str | None = None,
+        invoice_amount: Any = None,
+        invoice_date: date | str | None = None,
+        invoice_lines: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Find supplier/company-compatible PO candidates using EKKO + EKPO.
+
+        Amount and line details enrich candidates; they do not independently
+        establish that a PO belongs to an invoice.
+        """
+        requested_supplier = _text(supplier_id)
+        requested_company = _text(company_code)
+        requested_currency = _text(currency)
+
+        if not requested_supplier or not requested_company:
+            return []
+
+        headers = self._rows(
+            "ekko",
+            [
+                "Purchasing Document",
+                "Company Code",
+                "Purchasing Doc. Type",
+                "Deletion Indicator",
+                "Status",
+                "Supplier",
+                "Currency",
+                "Document Date",
+            ],
+        )
+
+        # Hard filters: supplier, company code, deletion status.
+        # Currency is also a hard filter when the invoice provides it.
+        eligible_headers: dict[str, dict[str, Any]] = {}
+        for row in headers:
+            po_number = _text(row["Purchasing Document"])
+            if not po_number:
+                continue
+            if _text(row["Supplier"]) != requested_supplier:
+                continue
+            if _text(row["Company Code"]) != requested_company:
+                continue
+            if _text(row["Deletion Indicator"]):
+                continue
+            po_currency = _text(row["Currency"])
+            if (
+                requested_currency
+                and po_currency
+                and (po_currency.upper() != requested_currency.upper())
+            ):
+                continue
+
+            eligible_headers[po_number] = row
+
+        if not eligible_headers:
+            return []
+
+        items = self._rows(
+            "ekpo",
+            [
+                "Purchasing Document",
+                "Item",
+                "Deletion Indicator",
+                "Short Text",
+                "Material",
+                "Company Code",
+                "Plant",
+                "Order Quantity",
+                "Net Order Price",
+                "Price unit",
+                "Net Order Value",
+                "Goods Receipt",
+                "Invoice Receipt",
+                "Delivery Completed",
+                "G/L Account",
+                "Cost Center",
+            ],
+        )
+
+        lines_by_po: dict[str, list[dict[str, Any]]] = {
+            po_number: [] for po_number in eligible_headers
+        }
+        totals_by_po: dict[str, Decimal] = {
+            po_number: Decimal("0") for po_number in eligible_headers
+        }
+        totals_complete: dict[str, bool] = {
+            po_number: True for po_number in eligible_headers
+        }
+
+        for row in items:
+            po_number = _text(row["Purchasing Document"])
+            if po_number not in eligible_headers:
+                continue
+
+            deletion = _text(row["Deletion Indicator"])
+            active = not bool(deletion)
+            net_value = _decimal(row["Net Order Value"])
+
+            if active:
+                if net_value is None:
+                    totals_complete[po_number] = False
+                else:
+                    totals_by_po[po_number] += net_value
+
+            lines_by_po[po_number].append(
+                {
+                    "item": _text(row["Item"]),
+                    "description": _text(row["Short Text"]),
+                    "material": _text(row["Material"]),
+                    "company_code": _text(row["Company Code"]),
+                    "plant": _text(row["Plant"]),
+                    "order_quantity": _text(row["Order Quantity"]),
+                    "net_order_price": _text(row["Net Order Price"]),
+                    "price_unit": _text(row["Price unit"]),
+                    "net_order_value": _text(row["Net Order Value"]),
+                    "deletion_indicator": deletion,
+                    "is_active": active,
+                    "goods_receipt_expected": _text(row["Goods Receipt"]),
+                    "invoice_receipt_expected": _text(row["Invoice Receipt"]),
+                    "delivery_completed": _text(row["Delivery Completed"]),
+                    "gl_account": _text(row["G/L Account"]),
+                    "cost_center": _text(row["Cost Center"]),
+                }
+            )
+
+        # Read history once and group it by PO. It is supporting evidence,
+        # not a calculation of remaining PO balance.
+        history_rows = self._rows(
+            "ekbe",
+            [
+                "Purchasing Document",
+                "Item",
+                "Trans./event type",
+                "Material Document",
+                "Material Doc. Year",
+                "PO History Category",
+                "Movement Type",
+                "Posting Date",
+                "Quantity",
+                "Amount",
+                "Currency",
+                "Debit/Credit Ind.",
+                "Invoice Value",
+                "Service",
+                "Package Number",
+                "Service line",
+            ],
+        )
+        history_by_po: dict[str, list[dict[str, Any]]] = {
+            po_number: [] for po_number in eligible_headers
+        }
+        for row in history_rows:
+            po_number = _text(row["Purchasing Document"])
+            if po_number not in history_by_po:
+                continue
+            history_by_po[po_number].append(
+                {
+                    "item": _text(row["Item"]),
+                    "event_type": _text(row["Trans./event type"]),
+                    "material_document": _text(row["Material Document"]),
+                    "material_document_year": _text(row["Material Doc. Year"]),
+                    "history_category": _text(row["PO History Category"]),
+                    "movement_type": _text(row["Movement Type"]),
+                    "posting_date": _json_value(row["Posting Date"]),
+                    "quantity": _text(row["Quantity"]),
+                    "amount": _text(row["Amount"]),
+                    "currency": _text(row["Currency"]),
+                    "debit_credit_indicator": _text(row["Debit/Credit Ind."]),
+                    "invoice_value": _text(row["Invoice Value"]),
+                    "service": _text(row["Service"]),
+                    "package_number": _text(row["Package Number"]),
+                    "service_line": _text(row["Service line"]),
+                }
+            )
+
+        candidates: list[dict[str, Any]] = []
+        for po_number, header in eligible_headers.items():
+            po_lines = lines_by_po[po_number]
+            active_lines = [line for line in po_lines if line["is_active"]]
+            if not active_lines:
+                continue
+
+            # A header with no active items is not a useful candidate.
+            total = totals_by_po[po_number]
+            total_complete = totals_complete[po_number]
+
+            candidates.append(
+                {
+                    "purchasing_document": po_number,
+                    "po_number": po_number,
+                    "supplier": _text(header["Supplier"]),
+                    "supplier_id": _text(header["Supplier"]),
+                    "company_code": _text(header["Company Code"]),
+                    "currency": _text(header["Currency"]),
+                    "document_type": _text(header["Purchasing Doc. Type"]),
+                    "document_date": _json_value(header["Document Date"]),
+                    "deletion_indicator": _text(header["Deletion Indicator"]),
+                    "status": _text(header["Status"]),
+                    "net_value": str(total) if total_complete else None,
+                    "total_amount_is_complete": total_complete,
+                    "short_text": " ".join(
+                        line["description"] or "" for line in active_lines
+                    ).strip(),
+                    "lines": active_lines,
+                    "history": history_by_po[po_number],
+                    "history_count": len(history_by_po[po_number]),
+                    "source": "LOCAL_SAP_EXCEL_EXPORT",
+                }
+            )
+
+        return candidates
+
     def get_supplier(
         self,
         supplier_id: str,

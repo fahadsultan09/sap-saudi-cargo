@@ -2,7 +2,11 @@
 
 This is the ONLY place that knows the pipeline format, so every engine produces an
 identical output shape. Entity names use SAP DOX field names (documentNumber,
-grossAmount, ...) because that is what the existing pipeline reads."""
+grossAmount, ...) because that is what the existing pipeline reads.
+
+bank_details and tax_ids are extra keys for the SCANNER checks. validate_contract()
+does not reject extra keys, and SOURCE_KEYS is unchanged.
+"""
 
 from __future__ import annotations
 
@@ -37,6 +41,14 @@ SOURCE_KEYS = (
     "po_number",
     "vendor_number",
 )
+BANK_FIELDS = ("bank_name", "iban")
+TAX_ID_FIELDS = (
+    "supplier_vat_number",
+    "company_vat_number",
+    "supplier_registration_number",
+    "supplier_address",
+    "company_address",
+)
 
 
 def _num_str(v: Any) -> str:
@@ -54,6 +66,11 @@ def _entity(name: str, value: Any, confidence: float) -> dict[str, Any]:
         ent["type"] = "string"
         ent["stringValue"] = "" if value is None else str(value)
     return ent
+
+
+def _text_value(ex: InvoiceExtraction, key: str) -> str:
+    fv = ex.header.get(key)
+    return "" if fv is None or fv.value in (None, "") else str(fv.value)
 
 
 def to_pipeline_format(ex: InvoiceExtraction, file_name: str = "") -> dict[str, Any]:
@@ -113,4 +130,6 @@ def to_pipeline_format(ex: InvoiceExtraction, file_name: str = "") -> dict[str, 
         "invoice_source": invoice_source,
         "field_locations": locations,
         "line_items": line_items,
+        "bank_details": {k: _text_value(ex, k) for k in BANK_FIELDS},
+        "tax_ids": {k: _text_value(ex, k) for k in TAX_ID_FIELDS},
     }

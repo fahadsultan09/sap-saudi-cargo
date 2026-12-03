@@ -1,0 +1,7 @@
+{
+    "_comment": "Fill from SAP customising: EKBE 'Trans./event type' and 'PO History Category'. Empty lists mean no receipt or invoice is assumed. Use scripts/profile_sap_column.py to list the values in your export.",
+    "receipt_event_types": [],
+    "invoice_event_types": [],
+    "receipt_categories": [],
+    "invoice_categories": []
+}
