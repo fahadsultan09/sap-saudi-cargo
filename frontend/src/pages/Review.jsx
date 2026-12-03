@@ -26,6 +26,7 @@ import DecisionModal from "../components/DecisionModal";
 import DecisionSuccess from "../components/DecisionSuccess";
 import InvoicePdf from "../components/InvoicePdf";
 import ExtractionPanels from "../components/ExtractionPanels";
+import LifecycleRunway from "../components/LifecycleRunway";
 import "../reference-portal.css";
 
 function AgentIcon({ agentKey, className = "" }) {
@@ -240,34 +241,6 @@ export default function Review({ session, clientConfig, showToast }) {
     return totalMs < 1000 ? `${totalMs}ms` : `${(totalMs / 1000).toFixed(1)}s`;
   }, [row, displayedTrace]);
 
-  const pipeline13 = [
-    { id: "received", label: "Received" },
-    { id: "classified", label: "Classified" },
-    { id: "extracted", label: "Extracted" },
-    { id: "checked", label: "Checked" },
-    { id: "first_approval", label: "First approval" },
-    { id: "po_matched", label: "PO matched" },
-    { id: "coded", label: "Coded" },
-    { id: "ses_created", label: "SES created" },
-    { id: "threeway_matched", label: "Three-way matched" },
-    { id: "miro_posted", label: "MIRO posted" },
-    { id: "vendor_reconciled", label: "Vendor reconciled" },
-    { id: "payment_posted", label: "Payment posted" },
-    { id: "paid", label: "Paid" },
-  ];
-
-  const activeStepIndex = useMemo(() => {
-    const st = row?.status;
-    if (st === "POSTED") return 12;
-    if (st === "POSTING") return 9;
-    if (st === "APPROVED") return 9;
-    if (st === "READY_FOR_APPROVAL" || st === "PENDING_APPROVAL") return 8;
-    if (st === "NEEDS_REVIEW" || st === "RETURNED") return 7;
-    if (st === "REJECTED" || st === "PROCESSING_ERROR") return 3;
-    if (perms.isProcessing) return 2;
-    return 0;
-  }, [row?.status, perms.isProcessing]);
-
   async function onModalSubmit(text) {
     const current = modal;
     setModal(null);
@@ -408,38 +381,13 @@ export default function Review({ session, clientConfig, showToast }) {
           </div>
         )}
 
-        <div className="ref-journey-stepper" style={{ "--n": 13 }}>
-          <div className="ref-stepper-groups" aria-hidden="true">
-            <span className={`ref-stepper-group ${activeStepIndex <= 2 ? "active" : ""}`} style={{ gridColumn: "span 3" }}>
-              Intake
-            </span>
-            <span className={`ref-stepper-group ${activeStepIndex > 2 && activeStepIndex <= 4 ? "active" : ""}`} style={{ gridColumn: "span 2" }}>
-              Validation
-            </span>
-            <span className={`ref-stepper-group ${activeStepIndex > 4 && activeStepIndex <= 8 ? "active" : ""}`} style={{ gridColumn: "span 4" }}>
-              Matching
-            </span>
-            <span className={`ref-stepper-group ${activeStepIndex > 8 ? "active" : ""}`} style={{ gridColumn: "span 4" }}>
-              Posting & payment
-            </span>
-          </div>
-
-          <ol className="ref-stepper-bar">
-            {pipeline13.map((node, idx) => {
-              const isDone = idx < activeStepIndex;
-              const isCurrent = idx === activeStepIndex;
-              const isAmber = isCurrent && reasons.length > 0;
-              const statusClass = isAmber ? "amber" : isCurrent ? "current" : isDone ? "done" : "";
-
-              return (
-                <li key={node.id} className={statusClass}>
-                  <span className="ref-stepper-dot"></span>
-                  <span className="ref-stepper-label">{node.label}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+        <LifecycleRunway
+          row={row}
+          statusLabel={statusLabel}
+          agentFlowDuration={agentFlowDuration}
+          reasons={reasons}
+          isProcessing={perms.isProcessing}
+        />
       </section>
 
       <section className="nfl-agent-suite-card">

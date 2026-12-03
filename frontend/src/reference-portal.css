@@ -1301,97 +1301,395 @@ code, kbd, samp {
   letter-spacing: -0.02em;
 }
 
-/* Horizontal 13-Step Pipeline Stepper */
-.ref-journey-stepper {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+/* Automated 4-Stage Workflow Runway (Numbered Stages + Flow Cards + Chevrons) */
+.ref-wf-runway {
   padding-top: 1.25rem;
   border-top: 1px solid var(--ref-line);
-}
-
-.ref-stepper-groups {
-  display: grid;
-  grid-template-columns: repeat(var(--n, 13), minmax(0, 1fr));
-  gap: 0 6px;
-  margin-bottom: 4px;
-}
-
-.ref-stepper-group {
-  min-width: 0;
-  font-size: var(--type-micro);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-align: center;
-  color: var(--ref-text-soft);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 1rem;
 }
 
-.ref-stepper-group::after {
-  content: "";
-  border: 1.5px solid var(--ref-line);
-  border-radius: 4px 4px 0 0;
-  border-bottom: 0;
-  height: 5px;
-}
-
-.ref-stepper-group.active {
-  color: var(--ref-navy);
-}
-.ref-stepper-group.active::after {
-  border-color: var(--ref-navy);
-}
-
-.ref-stepper-bar {
+.ref-wf-grid {
   display: grid;
-  grid-template-columns: repeat(var(--n, 13), minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.35rem;
 }
 
-.ref-stepper-bar li {
+@media (max-width: 1020px) {
+  .ref-wf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .ref-wf-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .ref-wf-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ref-wf-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.ref-wf-stage-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-height: 36px;
+}
+
+.ref-wf-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--type-caption);
+  font-weight: 800;
+  flex-shrink: 0;
+  margin-top: 1px;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.ref-wf-num.tone-done {
+  background: var(--nfl-red, #c8102e);
+  color: #ffffff;
+}
+
+.ref-wf-num.tone-success {
+  background: var(--nfl-green, #15803d);
+  color: #ffffff;
+}
+
+.ref-wf-num.tone-attention {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.ref-wf-num.tone-active,
+.ref-wf-num.tone-working {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.ref-wf-num.tone-failed {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.ref-wf-titles {
+  min-width: 0;
+}
+
+.ref-wf-title {
+  font-size: var(--type-caption);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.ref-wf-stage.tone-pending .ref-wf-title {
+  color: #64748b;
+}
+
+.ref-wf-sub {
+  font-size: var(--type-micro);
+  color: #64748b;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.ref-wf-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1.5px solid var(--ref-line, #e7e5e4);
+  border-radius: 14px;
+  padding: 0.9rem 0.95rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ref-wf-card.tone-done {
+  border-color: rgba(200, 16, 46, 0.35);
+}
+
+.ref-wf-card.tone-success {
+  border-color: rgba(21, 128, 61, 0.45);
+  background: #fafffc;
+}
+
+.ref-wf-card.tone-attention {
+  border-color: rgba(217, 119, 6, 0.55);
+  background: #fffdf7;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.09);
+}
+
+.ref-wf-card.tone-active,
+.ref-wf-card.tone-working {
+  border-color: rgba(2, 132, 199, 0.5);
+  background: #f8fbff;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.08);
+}
+
+.ref-wf-card.tone-failed {
+  border-color: rgba(220, 38, 38, 0.5);
+  background: #fff8f8;
+}
+
+.ref-wf-card.tone-pending {
+  background: #fafaf9;
+  border-color: #e2e8f0;
+}
+
+.ref-wf-card-emblem {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  position: relative;
+  text-align: center;
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.65rem;
+  border-bottom: 1px solid #f1f5f9;
 }
 
-.ref-stepper-bar li::before {
-  content: "";
-  background: var(--ref-line);
-  width: 100%;
-  height: 3px;
-  position: absolute;
-  top: 9px;
-  left: -50%;
-  z-index: 0;
-}
-.ref-stepper-bar li:first-child::before {
-  display: none;
+.ref-wf-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.4rem;
+  background: #f1f5f9;
+  color: #64748b;
 }
 
-.ref-stepper-bar li.done::before,
-.ref-stepper-bar li.current::before {
-  background: linear-gradient(90deg, var(--apex-emerald), var(--apex-brand));
+.ref-wf-icon.tone-done {
+  background: #fef2f2;
+  color: var(--nfl-red, #c8102e);
 }
 
-.ref-stepper-dot {
-  z-index: 1;
-  width: 12px;
-  height: 12px;
-  margin: 4px 0;
-  box-sizing: border-box;
+.ref-wf-icon.tone-success {
+  background: #ecfdf5;
+  color: var(--nfl-green, #15803d);
+}
+
+.ref-wf-icon.tone-attention {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ref-wf-icon.tone-active,
+.ref-wf-icon.tone-working {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.ref-wf-icon.tone-failed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ref-wf-system {
+  font-size: var(--type-caption);
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.ref-wf-stage.tone-pending .ref-wf-system {
+  color: #64748b;
+}
+
+.ref-wf-checklist {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  flex: 1;
+}
+
+.ref-wf-step {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--type-caption);
+  color: #64748b;
+  line-height: 1.25;
+}
+
+.ref-wf-step.done {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.ref-wf-step.attention {
+  color: #92400e;
+  font-weight: 700;
+}
+
+.ref-wf-step.working {
+  color: #0369a1;
+  font-weight: 700;
+}
+
+.ref-wf-step.failed {
+  color: #991b1b;
+  font-weight: 700;
+}
+
+.ref-wf-check {
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--ref-surface-card);
-  border: 1.5px solid var(--ref-line-strong);
-  position: relative;
-  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--type-micro);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ref-wf-check.done {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.ref-wf-check.attention {
+  background: #fef3c7;
+  color: #b45309;
+  animation: ref-node-pulse-amber 2s infinite ease-in-out;
+}
+
+.ref-wf-check.working {
+  background: #dbeafe;
+  color: #0284c7;
+  animation: ref-dot-ping 1.5s infinite;
+}
+
+.ref-wf-check.failed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ref-wf-check.pending {
+  color: #94a3b8;
+}
+
+.ref-wf-footer-pill {
+  margin-top: auto;
+  text-align: center;
+  padding: 0.34rem 0.6rem;
+  border-radius: 8px;
+  font-size: var(--type-micro);
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.ref-wf-footer-pill.tone-done {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.ref-wf-footer-pill.tone-success {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.ref-wf-footer-pill.tone-attention {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.ref-wf-footer-pill.tone-active,
+.ref-wf-footer-pill.tone-working {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+
+.ref-wf-footer-pill.tone-failed {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.ref-wf-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 44px;
+  color: #94a3b8;
+}
+
+.ref-wf-arrow.done {
+  color: var(--nfl-red, #c8102e);
+}
+
+.ref-wf-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.65rem 1.1rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.ref-wf-summary-label {
+  font-size: var(--type-micro);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0f172a;
+}
+
+.ref-wf-summary-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.35rem;
+}
+
+.ref-wf-summary-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--type-caption);
+  color: #475569;
+}
+
+.ref-wf-summary-item strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.ref-wf-summary-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nfl-red, #c8102e);
 }
 
 @keyframes ref-node-pulse-amber {
@@ -1457,51 +1755,7 @@ code, kbd, samp {
   }
 }
 
-.ref-stepper-bar li.done .ref-stepper-dot {
-  background: var(--apex-gradient-brand);
-  border-color: var(--apex-brand);
-  box-shadow: 0 0 10px rgba(99, 102, 241, 0.4);
-}
-
-.ref-stepper-bar li.current .ref-stepper-dot {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  background: var(--ref-surface-card);
-  border: 3px solid var(--ref-green);
-  animation: ref-node-pulse-green 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-.ref-stepper-bar li.amber .ref-stepper-dot {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  background: var(--ref-surface-card);
-  border: 3px solid #f59e0b;
-  animation: ref-node-pulse-amber 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-.ref-stepper-label {
-  padding: 0 2px;
-  font-size: var(--type-caption);
-  text-align: center;
-  color: var(--ref-text-muted);
-  line-height: 14px;
-}
-
-.ref-stepper-bar li.done .ref-stepper-label {
-  color: #335378;
-}
-
-.ref-stepper-bar li.current .ref-stepper-label {
-  color: var(--ref-navy);
-  font-weight: 700;
-}
-
-.ref-stepper-bar li.amber .ref-stepper-label {
-  color: #b45309;
-  font-weight: 700;
-}
+/* Keyframes preserved above cleanly */
 
 /* ==========================================================================
    Case Journey Card (Vertical Timeline & Agent Flow)
