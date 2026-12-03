@@ -8,11 +8,13 @@ import {
   buildPipeline,
   formatAmount,
   mapFields,
+  normalizeAgentStep,
   permissionsFor,
   reviewReasons,
 } from "../lib/pipeline";
 import {
   AGENT_DISPLAY,
+  FIELD_LABELS,
   formatDocumentType,
   formatOutcome,
   formatRuleTitle,
@@ -450,26 +452,9 @@ export default function Review({ session, clientConfig, showToast }) {
           <>
             <div className="nfl-pipeline-ribbon">
               {displayedTrace.map((step, idx) => {
-                const agentKey = step.agent || `AGENT_${idx}`;
+                const norm = normalizeAgentStep(step);
+                const agentKey = norm.agentKey || `AGENT_${idx}`;
                 const meta = AGENT_DISPLAY[agentKey] || { label: humanizeCode(step.agent) };
-                const isCompleted = ["completed", "done", "skipped", "passed"].includes(String(step.status || "").toLowerCase());
-                const isWorking = ["running", "working", "in_progress", "processing"].includes(String(step.status || "").toLowerCase());
-                const isNeedsAttn =
-                  step.status === "NEEDS_REVIEW" ||
-                  step.details?.review_required ||
-                  (agentKey === "VERIFIER" && step.details?.success === false) ||
-                  (agentKey === "SOURCE_CHECK" && step.details?.verdict === "NOT_FOUND");
-                const isFailed = ["failed", "error", "rejected"].includes(String(step.status || "").toLowerCase());
-
-                const statusClass = isFailed
-                  ? "failed"
-                  : isNeedsAttn
-                  ? "needs_attention"
-                  : isWorking
-                  ? "working"
-                  : isCompleted
-                  ? "passed"
-                  : "pending";
                 const isExpanded = expandedAgents[agentKey] !== undefined ? expandedAgents[agentKey] : true;
 
                 return (
@@ -483,7 +468,7 @@ export default function Review({ session, clientConfig, showToast }) {
                       <span className="nfl-ribbon-num">STAGE 0{idx + 1}</span>
                       <span className="nfl-ribbon-name">{meta.label}</span>
                     </div>
-                    <span className={`nfl-ribbon-dot ${statusClass}`}></span>
+                    <span className={`nfl-ribbon-dot ${norm.statusKey}`}></span>
                   </button>
                 );
               })}
@@ -491,39 +476,14 @@ export default function Review({ session, clientConfig, showToast }) {
 
             <div className="nfl-agent-deck">
               {displayedTrace.map((step, idx) => {
-                const agentKey = step.agent || `AGENT_${idx}`;
+                const norm = normalizeAgentStep(step);
+                const agentKey = norm.agentKey || `AGENT_${idx}`;
                 const meta = AGENT_DISPLAY[agentKey] || {
                   label: humanizeCode(step.agent) || `Agent ${idx + 1}`,
                   role: "AP Pipeline Agent",
                 };
 
-                const isCompleted = ["completed", "done", "skipped", "passed"].includes(String(step.status || "").toLowerCase());
-                const isWorking = ["running", "working", "in_progress", "processing"].includes(String(step.status || "").toLowerCase());
-                const isFailed = ["failed", "error", "rejected"].includes(String(step.status || "").toLowerCase());
-                const isNeedsAttn =
-                  step.status === "NEEDS_REVIEW" ||
-                  step.details?.review_required ||
-                  (agentKey === "VERIFIER" && step.details?.success === false) ||
-                  (agentKey === "SOURCE_CHECK" && step.details?.verdict === "NOT_FOUND");
-
-                const statusKey = isFailed
-                  ? "failed"
-                  : isNeedsAttn
-                  ? "needs_attention"
-                  : isWorking
-                  ? "working"
-                  : isCompleted
-                  ? "passed"
-                  : "pending";
-                const statusLabel = isFailed
-                  ? "Failed"
-                  : isNeedsAttn
-                  ? "Review Required"
-                  : isWorking
-                  ? "Working"
-                  : isCompleted
-                  ? "Completed"
-                  : "Queued";
+                const { statusKey, statusLabel } = norm;
 
                 const isExpanded = expandedAgents[agentKey] !== undefined ? expandedAgents[agentKey] : true;
                 const durationSec =
@@ -568,14 +528,14 @@ export default function Review({ session, clientConfig, showToast }) {
 
                     {isExpanded && (
                       <div className="nfl-agent-card-body">
-                        {step.summary && (
+                        {norm.summary && (
                           <div className="nfl-agent-summary-box">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <circle cx="12" cy="12" r="10"></circle>
                               <line x1="12" y1="16" x2="12" y2="12"></line>
                               <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
-                            <span>{humanizeSummaryText(step.summary)}</span>
+                            <span>{humanizeSummaryText(norm.summary)}</span>
                           </div>
                         )}
 
@@ -615,6 +575,19 @@ export default function Review({ session, clientConfig, showToast }) {
                         {agentKey === "SCANNER" && (
                           <div style={{ marginTop: "1rem" }}>
                             <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
+                            {norm.subSteps.length > 0 && (
+                              <div className="nfl-substep-strip">
+                                {norm.subSteps.map((sub, sIdx) => {
+                                  const out = formatOutcome(sub.status);
+                                  return (
+                                    <span key={sub.rawCode || sIdx} className="nfl-substep-chip" title={sub.message}>
+                                      <span>{sub.label || humanizeCode(sub.rawCode)}</span>
+                                      <span className={`nfl-rule-badge ${out.badge}`}>{out.label}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -658,13 +631,25 @@ export default function Review({ session, clientConfig, showToast }) {
                         )}
 
                         {agentKey === "VERIFIER" && (() => {
-                          const verifierSteps =
-                            step.details?.steps ||
+                          const legacySteps =
                             row?.validation?.verifier_matching?.steps ||
                             row?.validation?.matching?.steps ||
                             [];
+                          const verifierSteps = norm.subSteps.length > 0
+                            ? norm.subSteps
+                            : legacySteps.map((s) => ({
+                                key: String(s?.step || s?.code || "").toLowerCase(),
+                                rawCode: s?.step || s?.code || "",
+                                label: s?.label || "",
+                                status: s?.status || s?.outcome || "UNKNOWN",
+                                outcome: s?.outcome || s?.status || "UNKNOWN",
+                                message: s?.message || s?.reason || "",
+                                issues: Array.isArray(s?.issues) ? s.issues : [],
+                                details: s?.details || s?.detail || {},
+                                success: s?.success,
+                              }));
                           const checks =
-                            step.details?.checks ||
+                            norm.checks ||
                             row?.validation?.verifier_matching?.checks ||
                             row?.validation?.checks ||
                             {};
@@ -693,27 +678,33 @@ export default function Review({ session, clientConfig, showToast }) {
                               {verifierSteps.length > 0 ? (
                                 <div className="nfl-verifier-steps-deck">
                                   {verifierSteps.map((vStep, sIdx) => {
-                                    const out = formatOutcome(vStep.status);
+                                    const badgeSource =
+                                      vStep.outcome && vStep.outcome !== "UNKNOWN" && vStep.status === "WAITING"
+                                        ? vStep.outcome
+                                        : vStep.status;
+                                    const out = formatOutcome(badgeSource);
                                     const statusClass =
                                       vStep.status === "PASS" || vStep.success === true
                                         ? "pass"
-                                        : vStep.status === "NOT_IMPLEMENTED"
+                                        : vStep.status === "NOT_IMPLEMENTED" || vStep.outcome === "NOT_RUN"
                                         ? "not_implemented"
                                         : vStep.status === "FAIL"
                                         ? "fail"
                                         : "unknown";
                                     const linesCount = vStep.details?.lines?.length;
                                     const sesSheet = vStep.details?.sheets?.[0];
+                                    const isPoStep = vStep.key === "po_lookup";
+                                    const isLineStep = vStep.key === "line_matching" || vStep.key === "line_match";
 
                                     return (
-                                      <div key={vStep.step || sIdx} className={`nfl-vstep-card status-${statusClass}`}>
+                                      <div key={vStep.rawCode || sIdx} className={`nfl-vstep-card status-${statusClass}`}>
                                         <div className="nfl-vstep-left">
                                           <div className={`nfl-vstep-indicator ${statusClass}`}>
                                             {statusClass === "pass" ? "✓" : statusClass === "unknown" ? "!" : statusClass === "not_implemented" ? "—" : "✕"}
                                           </div>
                                           <div className="nfl-vstep-content">
                                             <div className="nfl-vstep-header-line">
-                                              <span className="nfl-vstep-name">{vStep.label || humanizeCode(vStep.step)}</span>
+                                              <span className="nfl-vstep-name">{vStep.label || humanizeCode(vStep.rawCode)}</span>
                                               <span className={`nfl-rule-badge ${out.badge}`}>
                                                 {out.label}
                                               </span>
@@ -729,11 +720,20 @@ export default function Review({ session, clientConfig, showToast }) {
                                               )}
                                             </div>
                                             <div className="nfl-vstep-msg">{humanizeSummaryText(vStep.message)}</div>
+                                            {vStep.issues?.length > 0 && (
+                                              <div className="nfl-vstep-issues">
+                                                {vStep.issues.map((iss, iIdx) => (
+                                                  <div key={iss.code || iIdx} className="nfl-vstep-issue-line">
+                                                    • {humanizeSummaryText(iss.message || iss.code)}
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
 
                                         <div className="nfl-vstep-right">
-                                          {vStep.step === "po_lookup" && row?.po_number && (
+                                          {isPoStep && row?.po_number && (
                                             <button
                                               type="button"
                                               className="nfl-vstep-btn"
@@ -745,7 +745,7 @@ export default function Review({ session, clientConfig, showToast }) {
                                               View PO in SAP ›
                                             </button>
                                           )}
-                                          {vStep.step === "line_matching" && (
+                                          {isLineStep && (
                                             <button
                                               type="button"
                                               className="nfl-vstep-btn"
@@ -823,17 +823,23 @@ export default function Review({ session, clientConfig, showToast }) {
                                 <div className="nfl-findings-list">
                                   {findings.map((f, fIdx) => {
                                     const out = formatOutcome(f.outcome);
+                                    const fieldName = f.field ? FIELD_LABELS[f.field] || humanizeCode(f.field) : "";
+                                    const baseTitle = f.label || humanizeCode(f.code);
+                                    const titleText = fieldName ? `${baseTitle}: ${fieldName}` : baseTitle;
+                                    const reasonText =
+                                      humanizeSummaryText(f.reason) ||
+                                      (fieldName ? `Required field "${fieldName}" is missing or could not be verified.` : "");
                                     return (
                                       <div key={fIdx} className="nfl-finding-card">
                                         <div className="nfl-finding-head">
-                                          <span className="nfl-finding-title">
-                                            {f.label || humanizeCode(f.code)}
-                                          </span>
+                                          <span className="nfl-finding-title">{titleText}</span>
                                           <span className={`nfl-rule-badge ${out.badge}`}>
                                             {out.label}
                                           </span>
                                         </div>
-                                        <div className="nfl-finding-reason">{humanizeSummaryText(f.reason)}</div>
+                                        {reasonText && (
+                                          <div className="nfl-finding-reason">{reasonText}</div>
+                                        )}
                                       </div>
                                     );
                                   })}
@@ -845,13 +851,22 @@ export default function Review({ session, clientConfig, showToast }) {
                                   <span className="nfl-actions-label">Recommended Resolution:</span>
                                   {followUpActions.map((act, aIdx) => {
                                     const rawTarget = Array.isArray(act.for)
-                                      ? act.for.map((item) => humanizeCode(item)).join(", ")
-                                      : humanizeSummaryText(act.for);
-                                    const actionText =
-                                      act.label ||
-                                      (act.action && rawTarget
-                                        ? `${humanizeCode(act.action)}: ${rawTarget}`
-                                        : humanizeCode(act.action || "Review"));
+                                      ? act.for.map((item) => FIELD_LABELS[item] || humanizeCode(item)).join(", ")
+                                      : act.for
+                                      ? FIELD_LABELS[act.for] || humanizeCode(act.for)
+                                      : "";
+                                    const baseLabel = act.label || humanizeCode(act.action || "Review");
+                                    const isDuplicateLabel =
+                                      act.label &&
+                                      followUpActions.filter((other) => other.label === act.label).length > 1;
+                                    const isFieldTarget = typeof act.for === "string" && Boolean(FIELD_LABELS[act.for]);
+                                    const shouldAppendTarget =
+                                      (!act.label || isDuplicateLabel || isFieldTarget) &&
+                                      rawTarget &&
+                                      !baseLabel.toLowerCase().includes(rawTarget.toLowerCase());
+                                    const actionText = shouldAppendTarget
+                                      ? `${baseLabel}: ${rawTarget}`
+                                      : baseLabel;
                                     return (
                                       <span key={aIdx} className="nfl-action-chip">
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

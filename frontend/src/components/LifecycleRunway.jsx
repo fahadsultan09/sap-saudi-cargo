@@ -129,7 +129,10 @@ export default function LifecycleRunway({ row, statusLabel, agentFlowDuration, r
   const hasAttention = reasons.length > 0 || status === "NEEDS_REVIEW" || status === "RETURNED";
 
   const docType = formatDocumentType(row?.document_type || row?.fields?.document_type || "invoice");
-  const aiConfRaw = row?.validation?.confidence ?? row?.validation?.ai_core?.confidence;
+  const extractConf = row?.validation?.confidence;
+  const classConf = row?.validation?.ai_core?.confidence;
+  const aiConfRaw =
+    typeof extractConf === "number" && extractConf > 0 ? extractConf : classConf;
   const aiConf = typeof aiConfRaw === "number" ? `${Math.round(aiConfRaw * 100)}%` : "Pending";
   const lineCount = Array.isArray(row?.fields?.line_items) ? row.fields.line_items.length : 0;
 

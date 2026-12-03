@@ -45,11 +45,17 @@ export const OUTCOME_META = {
   PASS: { label: "Pass", badge: "pass" },
   MATCH: { label: "Match", badge: "pass" },
   PASSED: { label: "Pass", badge: "pass" },
+  SUCCESS: { label: "Success", badge: "pass" },
   WARNING: { label: "Warning", badge: "warning" },
   CHECK: { label: "Attention", badge: "warning" },
+  WAITING: { label: "Waiting", badge: "warning" },
+  SKIPPED: { label: "Skipped", badge: "warning" },
+  MISSING_EVIDENCE: { label: "Missing Evidence", badge: "warning" },
   UNKNOWN: { label: "Not Verified", badge: "warning" },
   NOT_CHECKED: { label: "Not Checked", badge: "warning" },
   NOT_FOUND: { label: "Not Found", badge: "warning" },
+  NOT_ON_INVOICE: { label: "Not On Invoice", badge: "warning" },
+  NOT_RUN: { label: "Not Run", badge: "not_implemented" },
   NOT_IMPLEMENTED: { label: "Not Configured", badge: "not_implemented" },
   NOT_APPLICABLE: { label: "Not Applicable", badge: "pass" },
   FAIL: { label: "Fail", badge: "fail" },
@@ -74,6 +80,7 @@ export const FIELD_LABELS = {
   supplier_name: "Supplier Name",
   supplier_id: "Supplier ID",
   company_code: "Company Code",
+  company_name: "Company Name",
   currency: "Currency",
   total_amount: "Total Amount",
   net_amount: "Net Amount",
@@ -124,7 +131,9 @@ export function humanizeCode(key) {
   if (RULE_LABELS[upper]) return RULE_LABELS[upper];
   if (FIELD_LABELS[raw.toLowerCase()]) return FIELD_LABELS[raw.toLowerCase()];
   const text = raw.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
-  return text.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return text
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .replace(/\b(Po|Sap|Gr|Gl|Ses|Miro|Vat|Id)\b/g, (m) => m.toUpperCase());
 }
 
 export function formatStatus(status) {

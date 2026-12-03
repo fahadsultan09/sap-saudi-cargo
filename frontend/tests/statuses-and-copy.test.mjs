@@ -28,6 +28,10 @@ test("unknown codes and field rules humanize cleanly", () => {
   assert.equal(formatRuleTitle("BUSINESS_DUPLICATE"), "Duplicate Invoice Check");
   assert.equal(formatDocumentType("credit_note"), "Credit Note");
   assert.deepEqual(formatOutcome("NOT_IMPLEMENTED"), { label: "Not Configured", badge: "not_implemented" });
+  assert.deepEqual(formatOutcome("MISSING_EVIDENCE"), { label: "Missing Evidence", badge: "warning" });
+  assert.deepEqual(formatOutcome("NOT_RUN"), { label: "Not Run", badge: "not_implemented" });
+  assert.deepEqual(formatOutcome("NOT_ON_INVOICE"), { label: "Not On Invoice", badge: "warning" });
+  assert.deepEqual(formatOutcome("SUCCESS"), { label: "Success", badge: "pass" });
   assert.equal(
     humanizeSummaryText("Investigation status: NEEDS_INVESTIGATION. Missing PO_NUMBER_MISSING for invoice_number, supplier_name and PO matching returned UNKNOWN."),
     "Investigation status: Needs Investigation. Missing Missing PO Number for Invoice Number, Supplier Name and PO matching returned Not Verified."

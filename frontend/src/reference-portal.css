@@ -4648,3 +4648,36 @@ button.ref-avatar {
   background-size: 200% 100%;
   animation: ref-shimmer-sweep 1.4s infinite linear;
 }
+
+/* Sub-steps strip (Scanner/Classifier trace checks) & Verifier issues */
+.nfl-substep-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.nfl-substep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: var(--type-caption);
+  color: #334155;
+}
+
+.nfl-vstep-issues {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.nfl-vstep-issue-line {
+  font-size: var(--type-caption);
+  color: #b45309;
+  font-weight: 600;
+}

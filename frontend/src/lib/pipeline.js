@@ -270,11 +270,99 @@ export function formatDateTime(iso) {
 export function reviewReasons(caseRow) {
   const validation = caseRow?.validation || {};
   const codes = validation.review_decision?.reason_codes || [];
-  if (!codes.length) {
-    return caseRow?.review_reason ? [caseRow.review_reason] : [];
+  if (codes.length) {
+    const texts = validation.review_decision?.reasons || [];
+    return codes.map((code, i) => REVIEW_REASONS[code] || texts[i] || code);
   }
-  const texts = validation.review_decision?.reasons || [];
-  return codes.map((code, i) => REVIEW_REASONS[code] || texts[i] || code);
+  const combined = [];
+  if (validation.triage_review_reason) {
+    String(validation.triage_review_reason)
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((s) => combined.push(s));
+  }
+  if (caseRow?.review_reason && !combined.includes(caseRow.review_reason)) {
+    combined.unshift(caseRow.review_reason);
+  }
+  return combined;
+}
+
+/**
+ * Normalize an agent_trace entry across legacy (`details`, `summary`) and new (`steps`, `data`, `reason`, `WAITING`) payloads.
+ */
+export function normalizeAgentStep(step) {
+  const agentKey = step?.agent || "";
+  const rawStatus = String(step?.status || "").toLowerCase();
+  const details = step?.details || {};
+  const data = step?.data || {};
+  const rawSubSteps = Array.isArray(step?.steps)
+    ? step.steps
+    : Array.isArray(details?.steps)
+    ? details.steps
+    : [];
+
+  const subSteps = rawSubSteps.map((s) => ({
+    key: String(s?.code || s?.step || "").toLowerCase(),
+    rawCode: s?.code || s?.step || "",
+    label: s?.label || "",
+    status: s?.status || s?.outcome || "UNKNOWN",
+    outcome: s?.outcome || s?.status || "UNKNOWN",
+    message: s?.message || s?.reason || "",
+    needsReview: Boolean(s?.needs_review),
+    issues: Array.isArray(s?.issues) ? s.issues : [],
+    details: s?.details || s?.detail || {},
+    success: s?.success,
+  }));
+
+  const isFailed = ["failed", "error", "rejected"].includes(rawStatus);
+  const isWorking = ["running", "working", "in_progress", "processing"].includes(rawStatus);
+  const isNeedsAttn =
+    !isFailed &&
+    (rawStatus === "needs_review" ||
+      rawStatus === "waiting" ||
+      Boolean(details?.review_required) ||
+      (agentKey === "VERIFIER" && (details?.success === false || data?.success === false)) ||
+      (agentKey === "SOURCE_CHECK" && details?.verdict === "NOT_FOUND") ||
+      subSteps.some((s) => s.needsReview));
+  const isCompleted =
+    !isFailed &&
+    !isNeedsAttn &&
+    ["completed", "done", "skipped", "passed", "success"].includes(rawStatus);
+
+  const statusKey = isFailed
+    ? "failed"
+    : isNeedsAttn
+    ? "needs_attention"
+    : isWorking
+    ? "working"
+    : isCompleted
+    ? "passed"
+    : "pending";
+
+  const statusLabel = isFailed
+    ? "Failed"
+    : isNeedsAttn
+    ? "Review Required"
+    : isWorking
+    ? "Working"
+    : isCompleted
+    ? "Completed"
+    : "Queued";
+
+  const rawSummary = step?.summary || step?.reason || "";
+  const summary = String(rawSummary).replace(/\.{2,}$/, ".");
+
+  return {
+    agentKey,
+    statusKey,
+    statusLabel,
+    summary,
+    details,
+    data,
+    subSteps,
+    checks: details?.checks || data?.checks || null,
+  };
 }
 
 export function permissionsFor(caseRow, canProcessRole, canApproveRole) {
