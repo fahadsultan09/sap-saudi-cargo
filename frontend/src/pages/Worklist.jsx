@@ -47,7 +47,7 @@ export default function Worklist({ config, showToast }) {
 
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState(initialStatus);
-  const [onlyReviewFilter, setOnlyReviewFilter] = useState(initialFilter === "review");
+  const [cardFilter, setCardFilter] = useState(initialFilter === "review" ? "review" : null);
   const [page, setPage] = useState({ offset: 0, limit: config.pageSize });
 
   const q = useDebounce(searchText.trim(), 300);
@@ -59,8 +59,12 @@ export default function Worklist({ config, showToast }) {
       limit: page.limit,
       offset: page.offset,
     };
-    if (!config.hideStatusToggle) {
-      if (onlyReviewFilter) {
+    if (cardFilter === "processor_review") {
+      p.status = "NEEDS_REVIEW,RETURNED,PROCESSING_ERROR";
+    } else if (cardFilter === "ready_approval") {
+      p.status = "READY_FOR_APPROVAL,PENDING_APPROVAL";
+    } else if (!config.hideStatusToggle) {
+      if (cardFilter === "review") {
         p.status = ACTIONABLE_STATUSES.join(",");
       } else if (initialFilter === "cleared" && statusFilter === "closed") {
         p.status = CLEARED_STATUSES.join(",");
@@ -69,7 +73,7 @@ export default function Worklist({ config, showToast }) {
       }
     }
     return p;
-  }, [config, statusFilter, onlyReviewFilter, initialFilter, q, page.limit, page.offset]);
+  }, [config, statusFilter, cardFilter, initialFilter, q, page.limit, page.offset]);
 
   const list = useList({
     endpoint: config.endpoint,
@@ -92,54 +96,115 @@ export default function Worklist({ config, showToast }) {
     [config]
   );
 
-  const totalCount = stats?.total ?? list.total ?? 0;
+  const byStatus = stats?.by_status || {};
+  const totalCount = config.key === "review_queue" ? list.total : (stats?.total ?? list.total ?? 0);
   const reviewCount = stats?.needs_attention ?? 0;
   const processingCount = stats?.processing ?? 0;
+  const clearedCount = stats?.cleared ?? 0;
+  const processorQueueCount =
+    (byStatus.NEEDS_REVIEW || 0) + (byStatus.RETURNED || 0) + (byStatus.PROCESSING_ERROR || 0);
+  const readyApprovalCount =
+    (byStatus.READY_FOR_APPROVAL || 0) + (byStatus.PENDING_APPROVAL || 0);
+  const missingPoCount = stats?.blockers?.missing_po ?? 0;
+  const missingFieldsCount = stats?.blockers?.missing_fields ?? 0;
+  const avgConfidencePct =
+    typeof stats?.avg_confidence === "number" ? `${Math.round(stats.avg_confidence * 100)}%` : "—";
   const supplierCount = stats?.distinct_suppliers ?? 0;
-  const entityCount = stats?.distinct_company_codes ?? 0;
 
-  const cards = [
-    {
-      id: "entity",
-      icon: "🏭",
-      title: "Company Codes",
-      value: entityCount,
-      unit: entityCount === 1 ? "entity" : "entities",
-      sub: "Distinct entities in queue",
-    },
-    {
-      id: "vendor",
-      icon: "🏢",
-      title: "By Supplier",
-      value: supplierCount,
-      unit: supplierCount === 1 ? "supplier" : "suppliers",
-      sub: "Unique vendors tracked",
-    },
-    {
-      id: "processing",
-      icon: "◷",
-      title: "In Pipeline",
-      value: processingCount,
-      unit: processingCount === 1 ? "case" : "cases",
-      sub: "Currently executing agents",
-    },
-    {
-      id: "review",
-      icon: "☑",
-      title: "Need Review",
-      value: reviewCount,
-      unit: reviewCount === 1 ? "case" : "cases",
-      sub: "Requires review or approval",
-      arrow: "→",
-      onClick: config.hideStatusToggle
-        ? undefined
-        : () => {
-            setOnlyReviewFilter(true);
-            setStatusFilter("open");
-            setPage((p) => ({ ...p, offset: 0 }));
+  function toggleCardFilter(key) {
+    setCardFilter((prev) => (prev === key ? null : key));
+    setPage((p) => ({ ...p, offset: 0 }));
+  }
+
+  const cards =
+    config.key === "review_queue"
+      ? [
+          {
+            id: "processor_review",
+            icon: "🛠",
+            title: "Processor Action",
+            value: processorQueueCount,
+            unit: processorQueueCount === 1 ? "case" : "cases",
+            sub: "Needs field check or exception fix",
+            arrow: cardFilter === "processor_review" ? "✕ Clear" : "Filter →",
+            active: cardFilter === "processor_review",
+            onClick: () => toggleCardFilter("processor_review"),
           },
-    },
-  ];
+          {
+            id: "ready_approval",
+            icon: "☑",
+            title: "Ready for Approval",
+            value: readyApprovalCount,
+            unit: readyApprovalCount === 1 ? "case" : "cases",
+            sub: "Verified & queued for sign-off",
+            arrow: cardFilter === "ready_approval" ? "✕ Clear" : "Filter →",
+            active: cardFilter === "ready_approval",
+            onClick: () => toggleCardFilter("ready_approval"),
+          },
+          {
+            id: "missing_po",
+            icon: "🧾",
+            title: "Missing PO Blocker",
+            value: missingPoCount,
+            unit: missingPoCount === 1 ? "case" : "cases",
+            sub: "Blocked from SAP PO 3-way match",
+          },
+          {
+            id: "missing_fields",
+            icon: "⚠",
+            title: "Missing Fields",
+            value: missingFieldsCount,
+            unit: missingFieldsCount === 1 ? "case" : "cases",
+            sub: `Avg confidence ${avgConfidencePct} across active cases`,
+          },
+        ]
+      : [
+          {
+            id: "review",
+            icon: "⚠",
+            title: "Need Review",
+            value: reviewCount,
+            unit: reviewCount === 1 ? "case" : "cases",
+            sub: "Requires review or approval",
+            arrow: cardFilter === "review" ? "✕ Clear" : "Filter →",
+            active: cardFilter === "review",
+            onClick: () => toggleCardFilter("review"),
+          },
+          {
+            id: "ready_approval",
+            icon: "☑",
+            title: "Ready for Approval",
+            value: readyApprovalCount,
+            unit: readyApprovalCount === 1 ? "case" : "cases",
+            sub: `${processingCount} currently running agents`,
+            arrow: cardFilter === "ready_approval" ? "✕ Clear" : "Filter →",
+            active: cardFilter === "ready_approval",
+            onClick: () => toggleCardFilter("ready_approval"),
+          },
+          {
+            id: "cleared",
+            icon: "✓",
+            title: "Cleared & Posted",
+            value: clearedCount,
+            unit: clearedCount === 1 ? "case" : "cases",
+            sub: "Approved or posted to ERP",
+            arrow: statusFilter === "closed" && !cardFilter ? "Active" : "View →",
+            active: statusFilter === "closed" && !cardFilter,
+            onClick: () => {
+              setCardFilter(null);
+              setStatusFilter("closed");
+              setPage((p) => ({ ...p, offset: 0 }));
+            },
+          },
+          {
+            id: "confidence",
+            icon: "◎",
+            title: "Avg. AI Confidence",
+            value: avgConfidencePct,
+            unit: avgConfidencePct === "—" ? "" : "score",
+            sub: supplierCount > 0 ? `${supplierCount} suppliers · ${missingPoCount} missing PO` : `${missingPoCount} missing PO blocker`,
+          },
+        ];
 
   function changeSearch(value) {
     setSearchText(value);
@@ -147,7 +212,7 @@ export default function Worklist({ config, showToast }) {
   }
 
   function changeStatus(value) {
-    setOnlyReviewFilter(false);
+    setCardFilter(null);
     setStatusFilter(value);
     setPage((p) => ({ ...p, offset: 0 }));
   }

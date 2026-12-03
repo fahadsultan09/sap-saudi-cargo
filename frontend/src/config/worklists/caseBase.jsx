@@ -1,5 +1,5 @@
 import React from "react";
-import { humanizeCode } from "../../constants/statuses";
+import { humanizeCode, humanizeSummaryText } from "../../constants/statuses";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { Link } from "react-router-dom";
 
@@ -19,7 +19,7 @@ export function caseToRow(item) {
     po: item.po_number || "—",
     source: item.source ? humanizeCode(item.source) : item.file_name ? "Upload" : "Mailbox",
     station: item.company_code || "—",
-    reason: item.review_reason || "—",
+    reason: item.review_reason ? humanizeSummaryText(item.review_reason) : "—",
     status: item.status,
   };
 }
@@ -77,7 +77,11 @@ export function getCaseColumns({ documentLabel, detailPath, includeReason = fals
     cols.push({
       key: "reason",
       header: "REVIEW REASON",
-      render: (r) => <span className="ref-reason-tag">{r.reason}</span>,
+      render: (r) => (
+        <span className="ref-reason-tag" title={r.reason !== "—" ? r.reason : undefined}>
+          {r.reason}
+        </span>
+      ),
     });
   }
 
