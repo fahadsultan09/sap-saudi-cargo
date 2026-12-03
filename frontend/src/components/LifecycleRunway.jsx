@@ -154,7 +154,7 @@ export default function LifecycleRunway({ row, statusLabel, agentFlowDuration, r
             phaseFooter = status === "REJECTED" ? "Rejected" : "Processing Error";
           } else if (allDone) {
             phaseTone = phase.key === "posting" ? "success" : "done";
-            phaseFooter = phase.key === "posting" ? "Posted to ERP" : "Completed";
+            phaseFooter = phase.key === "posting" ? "✓ Posted to ERP" : "✓ Completed";
           } else if (containsActive) {
             if (isProcessing) {
               phaseTone = "working";

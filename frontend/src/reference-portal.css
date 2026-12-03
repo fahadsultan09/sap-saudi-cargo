@@ -1363,7 +1363,7 @@ code, kbd, samp {
 }
 
 .ref-wf-num.tone-done {
-  background: var(--nfl-red, #c8102e);
+  background: var(--nfl-green, #15803d);
   color: #ffffff;
 }
 
@@ -1425,7 +1425,8 @@ code, kbd, samp {
 }
 
 .ref-wf-card.tone-done {
-  border-color: rgba(200, 16, 46, 0.35);
+  border-color: rgba(21, 128, 61, 0.38);
+  background: #fcfffd;
 }
 
 .ref-wf-card.tone-success {
@@ -1479,8 +1480,8 @@ code, kbd, samp {
 }
 
 .ref-wf-icon.tone-done {
-  background: #fef2f2;
-  color: var(--nfl-red, #c8102e);
+  background: #ecfdf5;
+  color: var(--nfl-green, #15803d);
 }
 
 .ref-wf-icon.tone-success {
@@ -1604,9 +1605,9 @@ code, kbd, samp {
 }
 
 .ref-wf-footer-pill.tone-done {
-  background: #fef2f2;
-  color: #991b1b;
-  border-color: #fecaca;
+  background: #ecfdf5;
+  color: #166534;
+  border-color: #86efac;
 }
 
 .ref-wf-footer-pill.tone-success {
@@ -1643,7 +1644,7 @@ code, kbd, samp {
 }
 
 .ref-wf-arrow.done {
-  color: var(--nfl-red, #c8102e);
+  color: var(--nfl-green, #15803d);
 }
 
 .ref-wf-summary-bar {
@@ -1689,7 +1690,7 @@ code, kbd, samp {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--nfl-red, #c8102e);
+  background: #64748b;
 }
 
 @keyframes ref-node-pulse-amber {
