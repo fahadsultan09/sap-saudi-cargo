@@ -112,6 +112,7 @@ export default function Review({ session, clientConfig, showToast }) {
   const [decisionDone, setDecisionDone] = useState(null);
 
   const [showSourcesModal, setShowSourcesModal] = useState(false);
+  const [showSourcesMeta, setShowSourcesMeta] = useState(true);
   const [showPoModal, setShowPoModal] = useState(false);
   const [showMatchingModal, setShowMatchingModal] = useState(false);
   const [showFieldsModal, setShowFieldsModal] = useState(false);
@@ -124,6 +125,15 @@ export default function Review({ session, clientConfig, showToast }) {
       return { ...prev, [key]: !current };
     });
   }
+
+  useEffect(() => {
+    if (!showSourcesModal) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setShowSourcesModal(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSourcesModal]);
 
   const pdfUrlRef = useRef("");
 
@@ -1060,22 +1070,36 @@ export default function Review({ session, clientConfig, showToast }) {
       </footer>
 
       {showSourcesModal && (
-        <div className="ref-modal-overlay" onClick={() => setShowSourcesModal(false)}>
-          <div className="ref-modal-box ref-modal-wide" onClick={(e) => e.stopPropagation()}>
-            <div className="ref-modal-header">
-              <h3 className="ref-modal-title">Source Document & Ingestion Details</h3>
-              <button
-                type="button"
-                className="ref-modal-close-btn"
-                onClick={() => setShowSourcesModal(false)}
-                aria-label="Close"
-              >
-                ✕
-              </button>
+        <div className="ref-modal-overlay ref-source-overlay" onClick={() => setShowSourcesModal(false)}>
+          <div className="ref-source-viewer" onClick={(e) => e.stopPropagation()}>
+            <div className="ref-source-viewer-header">
+              <div className="ref-source-viewer-title-group">
+                <h3 className="ref-modal-title">{row?.file_name || "Source Invoice Document"}</h3>
+                <span className="ref-source-viewer-sub">
+                  {title} · {supplier} · {formattedAmount}
+                </span>
+              </div>
+              <div className="ref-source-viewer-actions">
+                <button
+                  type="button"
+                  className="ref-source-chip-btn"
+                  onClick={() => setShowSourcesMeta((v) => !v)}
+                >
+                  {showSourcesMeta ? "Hide Metadata" : "Show Metadata"}
+                </button>
+                <button
+                  type="button"
+                  className="ref-modal-close-btn"
+                  onClick={() => setShowSourcesModal(false)}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
-            <div className="ref-modal-body ref-modal-two-col">
-              <div>
-                <h4 className="ref-modal-subhead">Original PDF Document</h4>
+
+            <div className={`ref-source-viewer-body ${showSourcesMeta ? "with-meta" : "full-pdf"}`}>
+              <div className="ref-source-pdf-pane">
                 {pdfUrl ? (
                   <InvoicePdf blobUrl={pdfUrl} fileName={row?.file_name} />
                 ) : (
@@ -1085,19 +1109,21 @@ export default function Review({ session, clientConfig, showToast }) {
                 )}
               </div>
 
-              <div>
-                <h4 className="ref-modal-subhead">Ingestion Metadata</h4>
-                <div className="ref-source-meta-card">
-                  <p><strong>File Name:</strong> {row?.file_name || "—"}</p>
-                  <p><strong>Source Channel:</strong> {humanizeCode(row?.source || "frontend")}</p>
-                  <p><strong>Submitted By:</strong> {row?.created_by || "—"}</p>
-                  <p><strong>Received At:</strong> {row?.created_at ? new Date(row.created_at).toLocaleString() : "—"}</p>
-                  <p><strong>PO Reference:</strong> {row?.po_number || "—"}</p>
-                  {row?.sha256 && (
-                    <p className="ref-source-sha"><strong>SHA-256:</strong> {row.sha256.slice(0, 16)}…</p>
-                  )}
-                </div>
-              </div>
+              {showSourcesMeta && (
+                <aside className="ref-source-meta-pane">
+                  <h4 className="ref-modal-subhead">Ingestion Metadata</h4>
+                  <div className="ref-source-meta-card">
+                    <p><strong>File Name:</strong> {row?.file_name || "—"}</p>
+                    <p><strong>Source Channel:</strong> {humanizeCode(row?.source || "frontend")}</p>
+                    <p><strong>Submitted By:</strong> {row?.created_by || "—"}</p>
+                    <p><strong>Received At:</strong> {row?.created_at ? new Date(row.created_at).toLocaleString() : "—"}</p>
+                    <p><strong>PO Reference:</strong> {row?.po_number || "—"}</p>
+                    {row?.sha256 && (
+                      <p className="ref-source-sha"><strong>SHA-256:</strong> {row.sha256}</p>
+                    )}
+                  </div>
+                </aside>
+              )}
             </div>
           </div>
         </div>

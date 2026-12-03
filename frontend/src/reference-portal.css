@@ -4430,3 +4430,221 @@ button.ref-avatar {
   color: #64748b;
   white-space: nowrap;
 }
+
+/* Large Full-Height Source Document & Interactive PDF Viewer */
+.ref-source-overlay {
+  padding: 1.25rem;
+}
+
+.ref-source-viewer {
+  width: min(94vw, 1400px);
+  height: min(90vh, 920px);
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ref-source-viewer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.35rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.ref-source-viewer-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.ref-source-viewer-sub {
+  font-size: var(--type-caption);
+  color: #64748b;
+  font-weight: 500;
+}
+
+.ref-source-viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.ref-source-viewer-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+
+.ref-source-viewer-body.with-meta {
+  grid-template-columns: minmax(0, 1fr) 310px;
+}
+
+.ref-source-viewer-body.full-pdf {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  .ref-source-viewer-body.with-meta {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}
+
+.ref-source-pdf-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1e293b;
+}
+
+.ref-source-meta-pane {
+  padding: 1.15rem 1.25rem;
+  background: #f8fafc;
+  border-left: 1px solid #e2e8f0;
+  overflow-y: auto;
+}
+
+.pdf-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.6rem 1rem;
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+  color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.pdf-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pdf-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pdf-tool-btn:hover:not(:disabled) {
+  background: #334155;
+  border-color: #64748b;
+}
+
+.pdf-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pdf-tool-btn.active {
+  background: rgba(200, 16, 46, 0.25);
+  border-color: var(--nfl-red, #c8102e);
+  color: #ffffff;
+}
+
+.pdf-tool-btn-primary {
+  background: var(--nfl-red, #c8102e);
+  border-color: var(--nfl-red, #c8102e);
+  color: #ffffff;
+}
+
+.pdf-tool-btn-primary:hover {
+  background: var(--nfl-red-hover, #a50d24);
+  border-color: var(--nfl-red-hover, #a50d24);
+}
+
+.pdf-page-counter,
+.pdf-zoom-readout {
+  font-size: var(--type-caption);
+  font-weight: 700;
+  color: #cbd5e1;
+  padding: 0 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.5rem;
+  background: #334155;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.pdf-page {
+  display: block;
+  background: #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.pdf-state {
+  margin: auto;
+  text-align: center;
+  color: #e2e8f0;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pdf-state p {
+  margin: 0;
+  font-size: var(--type-sub);
+  font-weight: 700;
+}
+
+.pdf-state span {
+  font-size: var(--type-caption);
+  color: #94a3b8;
+}
+
+.pdf-skeleton {
+  width: 260px;
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #475569 25%, #64748b 50%, #475569 75%);
+  background-size: 200% 100%;
+  animation: ref-shimmer-sweep 1.4s infinite linear;
+}
