@@ -38,16 +38,23 @@ function exportRowsToCsv(rows, filename) {
   URL.revokeObjectURL(url);
 }
 
-export default function Worklist({ config, showToast }) {
+export default function Worklist({ config, session, showToast }) {
   const [searchParams] = useSearchParams();
   const initialFilter = searchParams.get("filter");
   const initialStatus =
     config.defaultStatusFilter ||
     (initialFilter === "cleared" ? "closed" : "open");
+  const myUserId = session?.userId || "";
 
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState(initialStatus);
-  const [cardFilter, setCardFilter] = useState(initialFilter === "review" ? "review" : null);
+  const [cardFilter, setCardFilter] = useState(
+    initialFilter === "review"
+      ? "review"
+      : initialFilter === "assigned_to_me"
+        ? "assigned_to_me"
+        : null
+  );
   const [page, setPage] = useState({ offset: 0, limit: config.pageSize });
 
   const q = useDebounce(searchText.trim(), 300);
@@ -63,6 +70,9 @@ export default function Worklist({ config, showToast }) {
       p.status = "NEEDS_REVIEW,RETURNED,PROCESSING_ERROR";
     } else if (cardFilter === "ready_approval") {
       p.status = "READY_FOR_APPROVAL,PENDING_APPROVAL";
+    } else if (cardFilter === "assigned_to_me" && myUserId) {
+      p.status = "PENDING_APPROVAL";
+      p.assigned_to = myUserId;
     } else if (!config.hideStatusToggle) {
       if (cardFilter === "review") {
         p.status = ACTIONABLE_STATUSES.join(",");
@@ -73,7 +83,7 @@ export default function Worklist({ config, showToast }) {
       }
     }
     return p;
-  }, [config, statusFilter, cardFilter, initialFilter, q, page.limit, page.offset]);
+  }, [config, statusFilter, cardFilter, initialFilter, q, page.limit, page.offset, myUserId]);
 
   const list = useList({
     endpoint: config.endpoint,
@@ -116,6 +126,9 @@ export default function Worklist({ config, showToast }) {
     setPage((p) => ({ ...p, offset: 0 }));
   }
 
+  const assignedToMeCount =
+    cardFilter === "assigned_to_me" ? list.total : (byStatus.PENDING_APPROVAL || 0);
+
   const cards =
     config.key === "review_queue"
       ? [
@@ -142,12 +155,17 @@ export default function Worklist({ config, showToast }) {
             onClick: () => toggleCardFilter("ready_approval"),
           },
           {
-            id: "missing_po",
-            icon: "🧾",
-            title: "Missing PO Blocker",
-            value: missingPoCount,
-            unit: missingPoCount === 1 ? "case" : "cases",
-            sub: "Blocked from SAP PO 3-way match",
+            id: "assigned_to_me",
+            icon: "👤",
+            title: "Assigned to Me",
+            value: myUserId ? assignedToMeCount : 0,
+            unit: assignedToMeCount === 1 ? "case" : "cases",
+            sub: myUserId
+              ? "First approval waiting on your queue"
+              : "Sign in to see personal assignments",
+            arrow: cardFilter === "assigned_to_me" ? "✕ Clear" : "Filter →",
+            active: cardFilter === "assigned_to_me",
+            onClick: myUserId ? () => toggleCardFilter("assigned_to_me") : undefined,
           },
           {
             id: "missing_fields",
@@ -155,7 +173,7 @@ export default function Worklist({ config, showToast }) {
             title: "Missing Fields",
             value: missingFieldsCount,
             unit: missingFieldsCount === 1 ? "case" : "cases",
-            sub: `Avg confidence ${avgConfidencePct} across active cases`,
+            sub: `Avg confidence ${avgConfidencePct} · ${missingPoCount} missing PO`,
           },
         ]
       : [

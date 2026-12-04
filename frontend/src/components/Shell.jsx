@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { apiJson, signOutUrl } from "../lib/api";
+import { canAdmin } from "../lib/config";
 import { formatStatus, STATUS_META } from "../constants/statuses";
 import { APP_COPY } from "../locales/en";
 import { STATS_REFRESH_MS } from "../lib/constants";
 import useDebounce from "../hooks/useDebounce";
+import NotificationBell from "./NotificationBell";
 import "../reference-portal.css";
 
 function getInitials(name) {
@@ -223,19 +225,7 @@ export default function Shell({ toast, session, clientConfig }) {
         </div>
 
         <div className="ref-header-right">
-          <button
-            type="button"
-            className="ref-notify-btn"
-            aria-label="Open Review & Exceptions"
-            title={`${reviewCount} items need attention`}
-            onClick={() => navigate("/approvals")}
-          >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-            </svg>
-            {reviewCount > 0 && <span className="ref-notify-dot"></span>}
-          </button>
+          <NotificationBell />
 
           <div className="ref-user-menu" ref={userMenuRef} style={{ position: "relative" }}>
             <button
@@ -354,6 +344,17 @@ export default function Shell({ toast, session, clientConfig }) {
                   <span className="ref-nav-count-badge">{reviewCount}</span>
                 </NavLink>
               </li>
+              {canAdmin(session) && (
+                <li>
+                  <NavLink to="/admin" className={({ isActive }) => `ref-nav-item${isActive ? " active" : ""}`}>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="3"></circle>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    <span>{APP_COPY.nav.items.admin}</span>
+                  </NavLink>
+                </li>
+              )}
             </ul>
 
             <div className="ref-sidebar-footer">

@@ -126,6 +126,24 @@ export function casePath(caseId) {
   return `/api/v1/cases/${encodeURIComponent(caseId)}`;
 }
 
+export function fetchNotifications({ unreadOnly = false, limit = 20 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (unreadOnly) params.set("unread_only", "true");
+  return apiJson("GET", `/api/v1/notifications?${params}`);
+}
+
+export function fetchNotificationUnreadCount() {
+  return apiJson("GET", "/api/v1/notifications/unread-count");
+}
+
+export function markNotificationRead(noteId) {
+  return apiJson("POST", `/api/v1/notifications/${encodeURIComponent(noteId)}/read`);
+}
+
+export function markAllNotificationsRead() {
+  return apiJson("POST", "/api/v1/notifications/read-all");
+}
+
 /** Resolve current Keycloak/Gateway session. Returns null when unauthenticated (401). */
 export async function fetchSession() {
   try {

@@ -30,6 +30,7 @@ from .config import (
 )
 from .db import connect, dumps, init_db, loads, now, transaction
 from .messages import say
+from . import notifications as notes
 from .review_checks import review_exceptions
 from .schemas import (
     Actor,
@@ -79,6 +80,7 @@ def service_auth(x_ap_core_key: str | None = Header(default=None)) -> None:
 
 PROCESSOR_ROLES = {"AP_PROCESSOR", "ADMIN"}
 APPROVER_ROLES = {"AP_APPROVER", "FINANCE_MANAGER"}
+FIRST_APPROVAL_KINDS = ("FIRST_APPROVAL_ASSIGNED",)
 
 
 def require_roles(*roles: str):
@@ -97,6 +99,56 @@ def require_roles(*roles: str):
         return Actor(user_id=x_user_id, role=x_user_role)
 
     return Depends(dependency)
+
+
+def require_signed_in(
+    x_user_id: str | None = Header(default=None),
+    x_user_role: str | None = Header(default=None),
+) -> Actor:
+    """Any signed-in user (notifications inbox). Role is recorded but not restricted."""
+    if not x_user_id:
+        raise HTTPException(status_code=401, detail="Signed-in user is missing")
+    return Actor(user_id=x_user_id, role=x_user_role or "")
+
+
+def _require_first_assignee(validation: dict[str, Any], actor: Actor) -> None:
+    """When a first approver is assigned, only that person (or ADMIN) may decide the gate."""
+    assigned = ((validation.get("first_approval") or {}).get("assigned_to") or "").strip()
+    if not assigned:
+        return
+    if actor.role == "ADMIN":
+        return
+    if actor.user_id.casefold() != assigned.casefold():
+        raise HTTPException(
+            status_code=403,
+            detail=f"Only {assigned} can decide this first approval",
+        )
+
+
+def _notify_first_approval(conn, case_id: str, row, assigned_to: str) -> None:
+    assignee = (assigned_to or "").strip()
+    if not assignee:
+        return
+    invoice = (row["invoice_number"] or "").strip() or "an invoice"
+    supplier = (row["supplier_name"] or "").strip()
+    body = (
+        f"{invoice} from {supplier} is waiting for your first approval."
+        if supplier
+        else f"{invoice} is waiting for your first approval."
+    )
+    notes.create_notification(
+        conn,
+        recipient=assignee,
+        kind="FIRST_APPROVAL_ASSIGNED",
+        title="First approval needed",
+        body=body,
+        case_id=case_id,
+        payload={
+            "invoice_number": row["invoice_number"],
+            "supplier_name": row["supplier_name"],
+            "status": "PENDING_APPROVAL",
+        },
+    )
 
 
 def event(
@@ -279,6 +331,8 @@ DOCUMENT_TYPE_SQL = (
     "json_extract(validation_json,'$.ai_core.document_type'))"
 )
 
+ASSIGNED_TO_SQL = "json_extract(validation_json,'$.first_approval.assigned_to')"
+
 CASE_FILTERS: dict[str, CaseFilter] = {
     "status": CaseFilter("status", "in", None, str.upper),
     "document_type": CaseFilter(
@@ -291,6 +345,7 @@ CASE_FILTERS: dict[str, CaseFilter] = {
     "supplier_name": CaseFilter("supplier_name", "like", None, str.casefold),
     "currency": CaseFilter("currency", "in", None, str.upper),
     "created_by": CaseFilter("created_by", "ci", None, str.casefold),
+    "assigned_to": CaseFilter(ASSIGNED_TO_SQL, "ci", None, str.casefold),
 }
 
 PAGING_PARAMS = {"limit", "offset"}
@@ -371,6 +426,62 @@ def build_case_filters(params) -> tuple[str, list[Any]]:
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "ap-core", "version": "0.1.0"}
+
+
+@app.get("/api/v1/notifications", dependencies=[Depends(service_auth)])
+def list_my_notifications(
+    unread_only: bool = Query(default=False),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    actor: Actor = Depends(require_signed_in),
+):
+    """Inbox for the signed-in user (first-approval assignments and related alerts)."""
+    with connect() as c:
+        items, total = notes.list_notifications(
+            c, actor.user_id, unread_only=unread_only, limit=limit, offset=offset
+        )
+        pending = notes.unread_count(c, actor.user_id)
+    return {
+        "items": items,
+        "total": total,
+        "unread": pending,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@app.get("/api/v1/notifications/unread-count", dependencies=[Depends(service_auth)])
+def notification_unread_count(actor: Actor = Depends(require_signed_in)):
+    with connect() as c:
+        return {"unread": notes.unread_count(c, actor.user_id)}
+
+
+@app.post(
+    "/api/v1/notifications/{note_id}/read", dependencies=[Depends(service_auth)]
+)
+def mark_notification_read(
+    note_id: str, actor: Actor = Depends(require_signed_in)
+):
+    with transaction() as c:
+        updated = notes.mark_read(c, note_id, actor.user_id)
+        pending = notes.unread_count(c, actor.user_id)
+    if not updated:
+        # Already read, or not owned by this user — still return current unread count.
+        with connect() as c:
+            owned = c.execute(
+                "SELECT 1 FROM notifications WHERE id=? AND lower(recipient)=lower(?)",
+                (note_id, actor.user_id),
+            ).fetchone()
+        if not owned:
+            raise HTTPException(404, "Notification not found")
+    return {"ok": True, "unread": pending}
+
+
+@app.post("/api/v1/notifications/read-all", dependencies=[Depends(service_auth)])
+def mark_all_notifications_read(actor: Actor = Depends(require_signed_in)):
+    with transaction() as c:
+        cleared = notes.mark_all_read(c, actor.user_id)
+    return {"ok": True, "cleared": cleared, "unread": 0}
 
 
 @app.get("/api/v1/cases/stats", dependencies=[Depends(service_auth)])
@@ -1184,6 +1295,7 @@ def submit_extraction(case_id: str, req: ExtractionResult):
                 "status": "PENDING",
                 "assigned_to": FIRST_APPROVER,
             }
+            _notify_first_approval(c, case_id, row, FIRST_APPROVER)
         else:
             earlier = loads(row["validation_json"], {}).get("first_approval") or {}
             if earlier.get("status") == "APPROVED":
@@ -1727,6 +1839,7 @@ def _approve_first(c, row, validation, actor: Actor, comment: str, stamp: str) -
         "UPDATE cases SET status='RECEIVED',validation_json=?,review_reason=?,updated_at=?,version=version+1 WHERE id=?",
         (dumps(validation), reason, stamp, case_id),
     )
+    notes.resolve_case_notifications(c, case_id, FIRST_APPROVAL_KINDS)
     event(
         c,
         case_id,
@@ -1775,6 +1888,8 @@ def decide(
             current == "PENDING_APPROVAL"
             and (validation.get("first_approval") or {}).get("status") == "PENDING"
         )
+        if first_gate:
+            _require_first_assignee(validation, actor)
         # The first approval only lets the PO checks run, so open exceptions do not block it;
         # they still block the final approval.
         if target == "APPROVED" and not first_gate and review_exceptions(validation):
@@ -1789,6 +1904,29 @@ def decide(
             )
         if first_gate and target == "APPROVED":
             return _approve_first(c, row, validation, actor, comment, stamp)
+        if first_gate and target in {"RETURNED", "REJECTED"}:
+            validation["first_approval"] = {
+                **(validation.get("first_approval") or {}),
+                "status": target,
+                "decided_by": actor.user_id,
+                "decided_at": stamp,
+                "comment": comment,
+            }
+            c.execute(
+                "UPDATE cases SET status=?,validation_json=?,review_reason=?,updated_at=?,version=version+1 WHERE id=?",
+                (target, dumps(validation), comment, stamp, case_id),
+            )
+            notes.resolve_case_notifications(c, case_id, FIRST_APPROVAL_KINDS)
+            event(
+                c,
+                case_id,
+                "FIRST_APPROVAL_RETURNED" if target == "RETURNED" else "FIRST_APPROVAL_REJECTED",
+                "HUMAN_DECISION",
+                actor.user_id,
+                comment,
+                {"role": actor.role, "from": current, "to": target},
+            )
+            return {"case_id": case_id, "status": target, "version": row["version"] + 1, "stage": "FIRST_APPROVAL"}
         if current == "READY_FOR_APPROVAL" and target != "REJECTED":
             # The approver picking up the case is the approval request.
             event(
