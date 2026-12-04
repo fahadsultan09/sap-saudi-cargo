@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from messages import say
@@ -32,9 +31,7 @@ def _read_threshold() -> float:
         ) from exc
 
     if not 0 <= threshold <= 1:
-        raise ValueError(
-            "AI_CONFIDENCE_THRESHOLD must be between 0 and 1"
-        )
+        raise ValueError("AI_CONFIDENCE_THRESHOLD must be between 0 and 1")
 
     return threshold
 
@@ -75,15 +72,13 @@ def decide_review(
     """
 
     mode = (
-        review_mode
-        if review_mode is not None
-        else os.getenv("REVIEW_MODE", "manual")
-    ).strip().lower()
+        (review_mode if review_mode is not None else os.getenv("REVIEW_MODE", "manual"))
+        .strip()
+        .lower()
+    )
 
     if mode not in {"manual", "automatic"}:
-        raise ValueError(
-            "REVIEW_MODE must be 'manual' or 'automatic'"
-        )
+        raise ValueError("REVIEW_MODE must be 'manual' or 'automatic'")
 
     threshold = _read_threshold()
     score = _normalise_confidence(confidence)
@@ -93,28 +88,54 @@ def decide_review(
 
     if mode == "manual":
         codes.append("MANUAL_MODE_ENABLED")
-        reasons.append(say("POLICY_MANUAL_BY_CONFIG", "Manual review is required by configuration."))
+        reasons.append(
+            say(
+                "POLICY_MANUAL_BY_CONFIG", "Manual review is required by configuration."
+            )
+        )
 
     if classification not in {"invoice", "credit_note"}:
         codes.append("UNSUPPORTED_DOCUMENT_TYPE")
-        reasons.append(say("POLICY_NOT_CLASSIFIED",
-                           "Document is not confidently classified as an invoice or credit note."))
+        reasons.append(
+            say(
+                "POLICY_NOT_CLASSIFIED",
+                "Document is not confidently classified as an invoice or credit note.",
+            )
+        )
 
     if score is None:
         codes.append("INVALID_CONFIDENCE")
-        reasons.append(say("POLICY_CONFIDENCE_INVALID", "Classification confidence is missing or invalid."))
+        reasons.append(
+            say(
+                "POLICY_CONFIDENCE_INVALID",
+                "Classification confidence is missing or invalid.",
+            )
+        )
     elif score < threshold:
         codes.append("LOW_CONFIDENCE")
-        reasons.append(say("POLICY_CONFIDENCE_LOW", "Confidence {score} is below the {threshold} threshold.",
-                           score=f"{score:.0%}", threshold=f"{threshold:.0%}"))
+        reasons.append(
+            say(
+                "POLICY_CONFIDENCE_LOW",
+                "Confidence {score} is below the {threshold} threshold.",
+                score=f"{score:.0%}",
+                threshold=f"{threshold:.0%}",
+            )
+        )
 
     if not required_fields_complete:
         codes.append("MISSING_REQUIRED_FIELDS")
-        reasons.append(say("POLICY_REQUIRED_FIELDS", "One or more required fields are missing."))
+        reasons.append(
+            say("POLICY_REQUIRED_FIELDS", "One or more required fields are missing.")
+        )
 
     if not critical_fields_confident:
         codes.append("LOW_CRITICAL_FIELD_CONFIDENCE")
-        reasons.append(say("POLICY_CRITICAL_FIELDS", "One or more critical extracted fields need verification."))
+        reasons.append(
+            say(
+                "POLICY_CRITICAL_FIELDS",
+                "One or more critical extracted fields need verification.",
+            )
+        )
 
     if not validation_passed:
         codes.append("VALIDATION_FAILED")
@@ -127,7 +148,12 @@ def decide_review(
     eligible = not codes
 
     if eligible:
-        reasons.append(say("POLICY_PASSED", "Configured confidence and validation requirements passed."))
+        reasons.append(
+            say(
+                "POLICY_PASSED",
+                "Configured confidence and validation requirements passed.",
+            )
+        )
 
     return ReviewDecision(
         manual_review_required=not eligible,

@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from openpyxl import load_workbook
 
@@ -39,9 +38,7 @@ for filename, wanted_columns in FILES_AND_COLUMNS.items():
 
     headers = [str(h).strip() if h is not None else "" for h in next(rows)]
     indexes = {
-        column: headers.index(column)
-        for column in wanted_columns
-        if column in headers
+        column: headers.index(column) for column in wanted_columns if column in headers
     }
 
     print("Columns found:", list(indexes))
@@ -49,9 +46,6 @@ for filename, wanted_columns in FILES_AND_COLUMNS.items():
     for row_number, row in enumerate(rows, start=2):
         if row_number > 7:
             break
-        print({
-            column: row[index]
-            for column, index in indexes.items()
-        })
+        print({column: row[index] for column, index in indexes.items()})
 
     wb.close()

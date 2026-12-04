@@ -15,9 +15,6 @@ const HIDDEN_HEADER_KEYS = new Set([
   "ocr_text",
   "pages",
   "tables",
-  // Not shown in the Scanner's header fields.
-  "supplier_id",
-  "company_code",
 ]);
 const ROW_LEVEL_KEYS = [
   "invoice_number",
@@ -152,31 +149,45 @@ function FlagBadge({ text }) {
   );
 }
 
-function CheckDot() {
+const DOT_COLORS = {
+  SUCCESS: "var(--ref-green, #15803d)",
+  FAILED: "#b91c1c",
+  WAITING: "#b45309",
+  SKIPPED: "#94a3b8",
+};
+const DOT_MARKS = { FAILED: "✕", WAITING: "!", SKIPPED: "–" };
+
+function CheckDot({ status = "SUCCESS" }) {
   return (
     <span
+      title={humanize(status.toLowerCase())}
       style={{
         width: "18px",
         height: "18px",
         borderRadius: "50%",
-        background: "var(--ref-green, #15803d)",
+        color: "#fff",
+        fontSize: "11px",
+        fontWeight: 800,
+        background: DOT_COLORS[status] || DOT_COLORS.SKIPPED,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
       }}
     >
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="20 6 9 17 4 12"></polyline>
-      </svg>
+      {DOT_MARKS[status] || (
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      )}
     </span>
   );
 }
 
-function SummaryRow({ label, text, buttonText, open, onToggle, icon }) {
+function SummaryRow({ label, text, buttonText, open, onToggle, icon, status }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "6px 0" }}>
-      <CheckDot />
+      <CheckDot status={status} />
       <span
         style={{
           minWidth: "96px",
@@ -279,12 +290,149 @@ function PanelShell({ title, onClose, children, footer }) {
   );
 }
 
-export default function ExtractionPanels({ row, onViewDocument }) {
+// The SCANNER checks shown as their own rows, in this order.
+const CHECK_ROWS = [
+  ["NET_AMOUNT", "NET AMOUNT", "See line total"],
+  ["GROSS_AMOUNT", "TOTAL", "See gross total"],
+  ["VENDOR_VALIDATION", "VENDOR", "See vendor"],
+  ["DUPLICATE_CHECK", "DUPLICATE", "See duplicate"],
+  ["BANK_VALIDATION", "BANK", "See bank"],
+  ["ZATCA", "ZATCA", "See details"],
+];
+
+const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "Not checked");
+const matchText = (v) => (v === true ? "Match" : v === false ? "Differs" : "Not compared");
+const orDash = (v) => (isBlank(v) ? "—" : String(v));
+const money = (v) => (isBlank(v) ? "—" : fmtMoney(v));
+
+// [label, value, bold] rows for one check's panel.
+function checkRows(code, d) {
+  const cur = d.currency ? ` · ${d.currency}` : "";
+  switch (code) {
+    case "NET_AMOUNT":
+      return [
+        ...(d.lines || []).map((l) => [`Line ${l.line} — ${l.description}`, money(l.amount)]),
+        [`Lines total${cur}`, money(d.lines_total), true],
+        ["Net amount on the invoice", money(d.net_amount), true],
+      ];
+    case "GROSS_AMOUNT":
+      return [
+        ["Net amount on the invoice", money(d.net_amount)],
+        ["VAT on the invoice", money(d.tax_amount)],
+        [`Net plus VAT${cur}`, money(d.net_plus_tax), true],
+        ["Gross amount on the invoice", money(d.gross_amount), true],
+      ];
+    case "VENDOR_VALIDATION":
+      return [
+        ["Fetched from SAP", yesNo(d.fetched_from_sap)],
+        ["Vendor found in SAP", yesNo(d.vendor_found), true],
+        ["SAP vendor number", orDash(d.vendor_id)],
+        ["Country", orDash(d.country)],
+        ["Blocked for posting", yesNo(d.blocked_for_posting)],
+        ...(d.comparisons || []).map((c) => [
+          c.label,
+          `Invoice: ${c.invoice || "not printed"} · SAP: ${c.sap || "empty"} · ${matchText(c.match)}`,
+        ]),
+      ];
+    case "DUPLICATE_CHECK":
+      return [
+        ["Fetched from SAP", yesNo(d.fetched_from_sap)],
+        ["Invoice number", orDash(d.invoice_number)],
+        ["Supplier", orDash(d.supplier_id)],
+        ["Already booked in SAP", yesNo(d.already_in_sap), true],
+        ...(d.sap_documents || []).map((doc) => ["SAP document", `${doc.supplier_invoice} / ${doc.fiscal_year}`]),
+      ];
+    case "BANK_VALIDATION":
+      return [
+        ["Fetched from SAP", yesNo(d.fetched_from_sap)],
+        ["IBAN on the invoice", orDash(d.invoice_iban)],
+        ...(d.sap_accounts || []).map((a) => ["Account in SAP", orDash(a.iban || a.account)]),
+        ["IBAN matches SAP", yesNo(d.matches), true],
+      ];
+    case "ZATCA":
+      return [
+        ["Supplier country (SAP)", orDash(d.supplier_country)],
+        ["ZATCA applies", yesNo(d.applicable), true],
+      ];
+    default:
+      return [];
+  }
+}
+
+const BANNER = {
+  SUCCESS: { background: "#e8f5ec", color: "#166534" },
+  FAILED: { background: "#fee2e2", color: "#b91c1c" },
+  WAITING: { background: "#fef3c7", color: "#8a5300" },
+  SKIPPED: { background: "#f1f5f9", color: "#475569" },
+};
+
+function CheckSection({ step, label, buttonText }) {
+  const [open, setOpen] = useState(false);
+  const rows = checkRows(step.code, step.detail || {});
+  return (
+    <>
+      <SummaryRow
+        label={label}
+        status={step.status}
+        text={step.reason}
+        buttonText={buttonText}
+        open={open}
+        onToggle={() => setOpen((v) => !v)}
+      />
+      {open && (
+        <PanelShell title={step.label || label} onClose={() => setOpen(false)}>
+          <div style={{ border: "1px solid var(--ref-line, #e2e8f0)", borderRadius: "8px", background: "#f8fbff" }}>
+            {rows.map(([name, value, bold], i) => (
+              <div
+                key={`${name}-${i}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: "16px",
+                  padding: "8px 14px",
+                  borderTop: i === 0 ? "none" : "1px solid var(--ref-line, #e2e8f0)",
+                  fontSize: "var(--type-body)",
+                  fontWeight: bold ? 800 : 500,
+                  color: "var(--ref-navy, #0f172a)",
+                }}
+              >
+                <span>{name}</span>
+                <span style={{ textAlign: "right", wordBreak: "break-word" }}>{value}</span>
+              </div>
+            ))}
+          </div>
+          <div
+            style={{
+              ...(BANNER[step.status] || BANNER.SKIPPED),
+              marginTop: "10px",
+              padding: "8px 12px",
+              borderRadius: "8px",
+              fontSize: "var(--type-caption)",
+              fontWeight: 600,
+            }}
+          >
+            {step.reason}
+          </div>
+        </PanelShell>
+      )}
+    </>
+  );
+}
+
+export default function ExtractionPanels({ row, steps, onViewDocument }) {
   const [showFields, setShowFields] = useState(false);
   const [showLines, setShowLines] = useState(false);
 
+  const stepByCode = Object.fromEntries((steps || []).map((s) => [s.code, s]));
+  const headerStep = stepByCode.HEADER_FIELDS;
+
   const headerFields = useMemo(() => {
     const src = row?.fields && typeof row.fields === "object" ? { ...row.fields } : {};
+    const sapFields = headerStep?.detail?.fields || {};
+    // Values SAP supplied (e.g. the company code from the PO) that the case itself does not hold.
+    Object.entries(sapFields).forEach(([k, f]) => {
+      if (isBlank(src[k]) && !isBlank(f.value)) src[k] = f.value;
+    });
     ROW_LEVEL_KEYS.forEach((k) => {
       if ((src[k] === undefined || src[k] === null || src[k] === "") && !isBlank(row?.[k])) {
         src[k] = row[k];
@@ -303,8 +451,12 @@ export default function ExtractionPanels({ row, onViewDocument }) {
       if (HIDDEN_HEADER_KEYS.has(key) || Array.isArray(raw)) return;
       const u = unwrap(raw);
       if (u.value && typeof u.value === "object") return;
+      // SAP flags belong to the value that was checked; a corrected value has none.
+      const checked = sapFields[key];
+      const sap = checked && String(checked.value) === String(u.value ?? "") ? checked : null;
       out.push({
         key,
+        sap,
         label: humanize(key),
         value: u.value,
         level: confidenceLevel(u.confidence ?? confMap[key]),
@@ -312,7 +464,7 @@ export default function ExtractionPanels({ row, onViewDocument }) {
       });
     });
     return out;
-  }, [row]);
+  }, [row, headerStep]);
 
   const lineData = useMemo(() => {
     const f = row?.fields || {};
@@ -378,6 +530,7 @@ export default function ExtractionPanels({ row, onViewDocument }) {
         <>
           <SummaryRow
             label="HEADER FIELDS"
+            status={headerStep?.status}
             text={`Read header fields, ${filled.length} field${filled.length === 1 ? "" : "s"} read${
               allHigh ? ", all high confidence" : lowCount > 0 ? `, ${lowCount} need a look` : ""
             }`}
@@ -429,6 +582,21 @@ export default function ExtractionPanels({ row, onViewDocument }) {
                     </div>
                     <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
                       <FlagBadge text={f.flag} />
+                      {f.sap?.source === "SAP" && <FlagBadge text="From SAP" />}
+                      {f.sap?.sap_checked && (
+                        <span
+                          title={f.sap.note}
+                          style={{
+                            ...BADGE_COLORS[f.sap.sap_ok ? "high" : "low"],
+                            fontSize: "var(--type-micro)",
+                            fontWeight: 700,
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                          }}
+                        >
+                          {f.sap.sap_ok ? "✓" : "✕"} {f.sap.note}
+                        </span>
+                      )}
                       <ConfBadge level={f.level} />
                     </div>
                   </div>
@@ -561,6 +729,12 @@ export default function ExtractionPanels({ row, onViewDocument }) {
             </PanelShell>
           )}
         </>
+      )}
+
+      {CHECK_ROWS.map(([code, label, buttonText]) =>
+        stepByCode[code]?.detail ? (
+          <CheckSection key={code} step={stepByCode[code]} label={label} buttonText={buttonText} />
+        ) : null,
       )}
     </div>
   );

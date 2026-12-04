@@ -98,6 +98,14 @@ def get_credentials() -> tuple[str, str]:
 # -- Document extensions (for attachment filtering) -------------------------
 
 DOCUMENT_EXTENSIONS = {
-    ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff",
-    ".doc", ".docx", ".xls", ".xlsx",
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".tif",
+    ".tiff",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
 }

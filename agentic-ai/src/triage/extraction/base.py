@@ -6,6 +6,7 @@ CanonicalEngine   = template for new engines: implement extract() -> InvoiceExtr
                     everything else (confidence scoring, output conversion, contract check)
                     is shared, so all engines return the identical shape.
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,10 +24,24 @@ from .verification import score_confidence
 
 logger = logging.getLogger("triage_extraction")
 
-CONVERTED_KEYS = ("classification_extraction", "detailed_extraction", "invoice_source",
-                  "field_locations", "line_items")
-LINE_ITEM_KEYS = ("description", "quantity", "unit_price", "total_amount", "item_number",
-                  "gl_account", "cost_center", "tax_code", "confidence")
+CONVERTED_KEYS = (
+    "classification_extraction",
+    "detailed_extraction",
+    "invoice_source",
+    "field_locations",
+    "line_items",
+)
+LINE_ITEM_KEYS = (
+    "description",
+    "quantity",
+    "unit_price",
+    "total_amount",
+    "item_number",
+    "gl_account",
+    "cost_center",
+    "tax_code",
+    "confidence",
+)
 
 
 class ExtractionError(RuntimeError):
@@ -46,7 +61,10 @@ def validate_contract(converted: dict[str, Any], strict: bool = True) -> list[st
             problems.append(f"missing key '{k}'")
     if not problems:
         for e in converted["classification_extraction"]:
-            if not isinstance(e.get("name"), str) or e.get("type") not in ("string", "number"):
+            if not isinstance(e.get("name"), str) or e.get("type") not in (
+                "string",
+                "number",
+            ):
                 problems.append(f"bad entity {e!r}")
             elif not 0.0 <= float(e.get("confidence", -1)) <= 1.0:
                 problems.append(f"entity {e['name']} confidence out of range")
@@ -72,7 +90,9 @@ class ExtractionEngine(ABC):
     name: str = "base"
 
     @abstractmethod
-    def upload_and_process(self, file_path: str | Path, **kwargs: Any) -> dict[str, Any]:
+    def upload_and_process(
+        self, file_path: str | Path, **kwargs: Any
+    ) -> dict[str, Any]:
         """Process the file. Must return a dict containing at least 'id' and 'status'."""
 
     @abstractmethod
@@ -83,12 +103,16 @@ class ExtractionEngine(ABC):
 class CanonicalEngine(ExtractionEngine):
     """Template: subclasses only implement extract()."""
 
-    native_confidence: bool = False   # True if the engine returns real per-field confidence
+    native_confidence: bool = (
+        False  # True if the engine returns real per-field confidence
+    )
 
     @abstractmethod
     def extract(self, doc: LoadedDocument) -> InvoiceExtraction: ...
 
-    def upload_and_process(self, file_path: str | Path, **_kwargs: Any) -> dict[str, Any]:
+    def upload_and_process(
+        self, file_path: str | Path, **_kwargs: Any
+    ) -> dict[str, Any]:
         doc = load_document(file_path)
         logger.info("[%s] extracting %s", self.name, doc.name)
         extraction = self.extract(doc)

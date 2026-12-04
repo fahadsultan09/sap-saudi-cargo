@@ -23,7 +23,6 @@ import pytest
 
 from triage.ai_core import AICoreClient
 
-
 # ── Fixtures ─────────────────────────────────────────────────────────────────
 
 
@@ -114,8 +113,11 @@ class TestConvertResults:
         assert lookup["document_type"] == "credit_note"
 
     def test_empty_classification(self):
-        response = {"_source_file": "empty.pdf", "document_type": None,
-                   "confidence": 0.0}
+        response = {
+            "_source_file": "empty.pdf",
+            "document_type": None,
+            "confidence": 0.0,
+        }
         result = AICoreClient.convert_results(response)
         assert result["classification_extraction"] == []
         assert result["line_items"] == []

@@ -75,7 +75,9 @@ export function buildPipeline(caseRow) {
   const runningAgent = inferRunningAgent(byAgent, processing);
 
   return PROCESS_STEPS.map((def) => {
-    const oTrace = def.agent ? byAgent[def.agent] : null;
+    const known = def.agent ? byAgent[def.agent] : null;
+    // A pending entry is only a default: while processing, the running animation decides.
+    const oTrace = processing && known?.status === "pending" ? null : known;
     const actions = AGENT_ACTIONS[def.key] || [def.plain];
     let state = "pending";
     let description = def.plain;
@@ -366,12 +368,15 @@ export function normalizeAgentStep(step) {
 
 export function permissionsFor(caseRow, canProcessRole, canApproveRole) {
   const status = caseRow?.status;
+  // Once an approver has approved or sent back, no decision buttons until it is sent for approval again.
+  const awaitingDecision = ["READY_FOR_APPROVAL", "PENDING_APPROVAL"].includes(status);
+  const alreadyDecided = status === "RETURNED" || caseRow?.validation?.first_approval?.status === "APPROVED";
   return {
     canEdit: canProcessRole && EDITABLE.includes(status),
     canMarkReviewed: canProcessRole && ["NEEDS_REVIEW", "RETURNED"].includes(status),
     canRerun: canProcessRole && ["NEEDS_REVIEW", "RETURNED", "PROCESSING_ERROR", "READY_FOR_APPROVAL"].includes(status),
-    canApprove: canApproveRole && ["READY_FOR_APPROVAL", "PENDING_APPROVAL"].includes(status),
-    canDecide: canApproveRole && ["READY_FOR_APPROVAL", "PENDING_APPROVAL", "NEEDS_REVIEW", "RETURNED"].includes(status),
+    canApprove: canApproveRole && awaitingDecision,
+    canDecide: canApproveRole && (awaitingDecision || (status === "NEEDS_REVIEW" && !alreadyDecided)),
     isProcessing: PROCESSING.includes(status),
   };
 }

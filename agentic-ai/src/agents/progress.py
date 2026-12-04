@@ -4,6 +4,7 @@ Built from the same shared functions as the final result (summary.py), so the
 stream and the final output cannot disagree. Agent outputs arrive separately as
 output events. AP Core still decides the final invoice route.
 """
+
 from __future__ import annotations
 
 from typing import Any, Mapping
@@ -28,9 +29,11 @@ def progress_snapshot(
         }
 
     if extraction:
-        converted = extraction.get("converted") or {}
+        converted = (extraction.get("data") or {}).get("converted") or {}
         invoice = dict(converted.get("invoice_source") or {})
-        invoice["supplier_id"] = invoice.get("vendor_number") or invoice.get("supplier_id") or ""
+        invoice["supplier_id"] = (
+            invoice.get("vendor_number") or invoice.get("supplier_id") or ""
+        )
         snapshot["extraction_status"] = extraction.get("status")
         snapshot["fields"] = {
             **invoice,

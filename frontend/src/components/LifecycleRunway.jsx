@@ -79,7 +79,7 @@ const PHASES = [
     icon: "validation",
     steps: [
       { idx: 3, label: "Rules Checked" },
-      { idx: 4, label: "Triage & Sign-off" },
+      { idx: 4, label: "First Approval" },
     ],
   },
   {
@@ -112,7 +112,9 @@ const PHASES = [
   },
 ];
 
-function computeActiveStepIndex(status, isProcessing) {
+function computeActiveStepIndex(status, isProcessing, awaitingFirstApproval) {
+  // The first approval comes before the PO checks, whatever the case status says.
+  if (awaitingFirstApproval) return 4;
   if (status === "POSTED") return 12;
   if (status === "POSTING" || status === "APPROVED") return 9;
   if (status === "READY_FOR_APPROVAL" || status === "PENDING_APPROVAL") return 8;
@@ -124,7 +126,11 @@ function computeActiveStepIndex(status, isProcessing) {
 
 export default function LifecycleRunway({ row, statusLabel, agentFlowDuration, reasons = [], isProcessing }) {
   const status = row?.status;
-  const activeStepIndex = useMemo(() => computeActiveStepIndex(status, isProcessing), [status, isProcessing]);
+  const awaitingFirstApproval = row?.validation?.first_approval?.status === "PENDING";
+  const activeStepIndex = useMemo(
+    () => computeActiveStepIndex(status, isProcessing, awaitingFirstApproval),
+    [status, isProcessing, awaitingFirstApproval]
+  );
   const isErrorOrRejected = status === "REJECTED" || status === "PROCESSING_ERROR";
   const hasAttention = reasons.length > 0 || status === "NEEDS_REVIEW" || status === "RETURNED";
 

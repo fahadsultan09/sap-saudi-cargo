@@ -4,6 +4,7 @@ This performs no document upload and never prints tokens or client secrets.
 Run from the project root after creating config/.env and the two service-key files:
     python scripts/check_sap_connections.py
 """
+
 from __future__ import annotations
 
 import os

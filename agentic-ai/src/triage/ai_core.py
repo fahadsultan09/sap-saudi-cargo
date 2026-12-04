@@ -117,21 +117,13 @@ def _result_dict(c: AICoreClassification, status: str) -> dict[str, Any]:
     }
 
 
-
 def _aggregate_pages(page_results: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate page classifications while recognizing mixed-document packets."""
 
-    valid = [
-        r for r in page_results
-        if r.get("document_type")
-    ]
+    valid = [r for r in page_results if r.get("document_type")]
 
     if not valid:
-        errors = [
-            r.get("error")
-            for r in page_results
-            if r.get("error")
-        ]
+        errors = [r.get("error") for r in page_results if r.get("error")]
         return {
             "document_type": None,
             "document_types_found": [],
@@ -141,9 +133,7 @@ def _aggregate_pages(page_results: list[dict[str, Any]]) -> dict[str, Any]:
             "error": errors[0] if errors else "no page could be classified",
         }
 
-    types_found = list(
-        dict.fromkeys(r["document_type"] for r in valid)
-    )
+    types_found = list(dict.fromkeys(r["document_type"] for r in valid))
 
     def confidence(result: dict[str, Any]) -> float:
         try:
@@ -161,23 +151,19 @@ def _aggregate_pages(page_results: list[dict[str, Any]]) -> dict[str, Any]:
     # and contractual attachments.
     primary_types = {"invoice", "credit_note"}
     primary_pages = [
-        r for r in valid
-        if r["document_type"] in primary_types
-        and confidence(r) >= 0.85
+        r
+        for r in valid
+        if r["document_type"] in primary_types and confidence(r) >= 0.85
     ]
 
-    primary_kinds = {
-        r["document_type"] for r in primary_pages
-    }
+    primary_kinds = {r["document_type"] for r in primary_pages}
 
     if len(primary_kinds) > 1:
         # Conflicting financial document types: require human review.
         winner = max(
             primary_kinds,
             key=lambda kind: max(
-                confidence(r)
-                for r in primary_pages
-                if r["document_type"] == kind
+                confidence(r) for r in primary_pages if r["document_type"] == kind
             ),
         )
         best = max(
@@ -195,10 +181,7 @@ def _aggregate_pages(page_results: list[dict[str, Any]]) -> dict[str, Any]:
         # Use the primary financial document instead of letting
         # supporting pages outvote it.
         winner = next(iter(primary_kinds))
-        matching_pages = [
-            r for r in primary_pages
-            if r["document_type"] == winner
-        ]
+        matching_pages = [r for r in primary_pages if r["document_type"] == winner]
         best = max(matching_pages, key=confidence)
 
         if len(types_found) > 1:
@@ -232,9 +215,8 @@ def _aggregate_pages(page_results: list[dict[str, Any]]) -> dict[str, Any]:
 
         review_required = False
 
-    all_ok = (
-        len(valid) == len(page_results)
-        and all(r.get("ai_parse_status") == "ok" for r in valid)
+    all_ok = len(valid) == len(page_results) and all(
+        r.get("ai_parse_status") == "ok" for r in valid
     )
 
     return {
@@ -365,9 +347,12 @@ class AICoreClient:
         resp.raise_for_status()
         deps = resp.json().get("resources", [])
         dep = next(
-            (d for d in deps
-             if d.get("scenarioId") == "foundation-models"
-             and d.get("status") == "RUNNING"),
+            (
+                d
+                for d in deps
+                if d.get("scenarioId") == "foundation-models"
+                and d.get("status") == "RUNNING"
+            ),
             None,
         )
         if not dep:
@@ -410,11 +395,15 @@ class AICoreClient:
             AICoreClient._use_schema = False
             return self._chat(messages)
         if not resp.ok:
-            raise RuntimeError(f"AI Core request failed: {resp.status_code} {resp.text[:500]}")
+            raise RuntimeError(
+                f"AI Core request failed: {resp.status_code} {resp.text[:500]}"
+            )
 
         data = resp.json()
         logger.info(
-            "AI Core call took %.1fs, usage=%s", time.time() - started, data.get("usage", {})
+            "AI Core call took %.1fs, usage=%s",
+            time.time() - started,
+            data.get("usage", {}),
         )
         return (data["choices"][0]["message"].get("content") or "").strip()
 
@@ -428,7 +417,9 @@ class AICoreClient:
         try:
             return _result_dict(parse_classification(content), "ok")
         except ClassificationParseError as first_err:
-            logger.warning("AI Core reply failed validation (%s); retrying once", first_err)
+            logger.warning(
+                "AI Core reply failed validation (%s); retrying once", first_err
+            )
             repair = messages + [
                 {"role": "assistant", "content": content or "(empty)"},
                 {
@@ -471,7 +462,10 @@ class AICoreClient:
                 "role": "user",
                 "content": [
                     {"type": "text", "text": text},
-                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{image_b64}"}},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{image_b64}"},
+                    },
                 ],
             },
         ]
@@ -507,9 +501,13 @@ class AICoreClient:
         meta.setdefault("attachment_name", file_name)
 
         email_result = self._classify_text(email_content, meta)
-        attachment_result = self.upload_and_process(file_path=file_path, email_metadata=meta)
+        attachment_result = self.upload_and_process(
+            file_path=file_path, email_metadata=meta
+        )
 
-        e_type, a_type = email_result.get("document_type"), attachment_result.get("document_type")
+        e_type, a_type = email_result.get("document_type"), attachment_result.get(
+            "document_type"
+        )
         e_conf = float(email_result.get("confidence") or 0.0)
         a_conf = float(attachment_result.get("confidence") or 0.0)
         reason = attachment_result.get("reason")
@@ -517,8 +515,12 @@ class AICoreClient:
         if e_type and a_type and e_type == a_type:
             combined_type, combined_conf = a_type, (e_conf + a_conf) / 2.0
         elif e_type and a_type:
-            combined_type, combined_conf = (e_type, e_conf) if e_conf > a_conf else (a_type, a_conf)
-            reason = f"email says {e_type}, attachment says {a_type}; took higher confidence"
+            combined_type, combined_conf = (
+                (e_type, e_conf) if e_conf > a_conf else (a_type, a_conf)
+            )
+            reason = (
+                f"email says {e_type}, attachment says {a_type}; took higher confidence"
+            )
         else:
             combined_type = a_type or e_type
             combined_conf = a_conf if a_type else e_conf
@@ -533,7 +535,9 @@ class AICoreClient:
             "attachment_classification": {
                 "document_type": a_type,
                 "confidence": a_conf,
-                "document_types_found": attachment_result.get("document_types_found", []),
+                "document_types_found": attachment_result.get(
+                    "document_types_found", []
+                ),
                 "total_pages": attachment_result.get("_total_pages", 0),
             },
         }
@@ -565,22 +569,30 @@ class AICoreClient:
             try:
                 import pymupdf as fitz  # PyMuPDF
             except ImportError:
-                raise RuntimeError("PyMuPDF is required for PDF processing: pip install pymupdf")
+                raise RuntimeError(
+                    "PyMuPDF is required for PDF processing: pip install pymupdf"
+                )
             doc = fitz.open(file_path)
             for page in doc:
                 pix = page.get_pixmap(dpi=_DPI)
-                page_images.append((base64.b64encode(pix.tobytes("png")).decode(), "image/png"))
+                page_images.append(
+                    (base64.b64encode(pix.tobytes("png")).decode(), "image/png")
+                )
             doc.close()
             logger.info("%s: %d PDF page(s) converted", file_name, len(page_images))
         else:
-            mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}.get(ext, "image/jpeg")
+            mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}.get(
+                ext, "image/jpeg"
+            )
             with open(file_path, "rb") as fh:
                 page_images.append((base64.b64encode(fh.read()).decode(), mime))
 
         page_results: list[dict[str, Any]] = []
         for i, (img_b64, mime) in enumerate(page_images):
             logger.info("Classifying page %d/%d ...", i + 1, len(page_images))
-            result = self._extract_page(img_b64, mime, meta, page=i + 1, total_pages=len(page_images))
+            result = self._extract_page(
+                img_b64, mime, meta, page=i + 1, total_pages=len(page_images)
+            )
             result["page"] = i + 1
             page_results.append(result)
 
@@ -606,12 +618,14 @@ class AICoreClient:
         entities: list[dict[str, Any]] = []
         doc_type = job_response.get("document_type")
         if doc_type is not None:
-            entities.append({
-                "name": "document_type",
-                "type": "string",
-                "stringValue": str(doc_type),
-                "confidence": float(job_response.get("confidence", 0.85) or 0.85),
-            })
+            entities.append(
+                {
+                    "name": "document_type",
+                    "type": "string",
+                    "stringValue": str(doc_type),
+                    "confidence": float(job_response.get("confidence", 0.85) or 0.85),
+                }
+            )
 
         invoice_source: dict[str, str] = {
             "file_name": job_response.get("_source_file", ""),
@@ -682,7 +696,9 @@ def run_triage_with_ai_core(
         classification_extraction=converted["classification_extraction"],
         detailed_extraction=converted["detailed_extraction"],
         line_items=converted["line_items"] or None,
-        file_name=converted["invoice_source"].get("file_name", os.path.basename(file_path)),
+        file_name=converted["invoice_source"].get(
+            "file_name", os.path.basename(file_path)
+        ),
         ai_core_classification=classification_for_triage(classification),
     )
 
@@ -705,7 +721,9 @@ def run_triage_with_email_and_attachment(
 ) -> dict[str, Any]:
     """Classify email + attachment via SAP AI Core and run triage."""
     client = AICoreClient(cred_file=cred_file)
-    combined = client.classify_email_and_attachment(email_content, file_path, email_metadata)
+    combined = client.classify_email_and_attachment(
+        email_content, file_path, email_metadata
+    )
 
     logger.info(
         "Combined classification: document_type=%s, confidence=%.2f",
@@ -718,7 +736,9 @@ def run_triage_with_email_and_attachment(
         classification_extraction=converted["classification_extraction"],
         detailed_extraction=converted["detailed_extraction"],
         line_items=converted["line_items"] or None,
-        file_name=converted["invoice_source"].get("file_name", os.path.basename(file_path)),
+        file_name=converted["invoice_source"].get(
+            "file_name", os.path.basename(file_path)
+        ),
         ai_core_classification=classification_for_triage(combined),
     )
 
@@ -747,8 +767,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Triage a document using SAP AI Core classification.",
     )
-    parser.add_argument("file_path", help="Path to the document file (PDF, PNG, JPG, etc.)")
-    parser.add_argument("--cred-file", default=None, help="Path to SAP AI Core service-key JSON file")
+    parser.add_argument(
+        "file_path", help="Path to the document file (PDF, PNG, JPG, etc.)"
+    )
+    parser.add_argument(
+        "--cred-file", default=None, help="Path to SAP AI Core service-key JSON file"
+    )
     args = parser.parse_args()
 
     if not os.path.isfile(args.file_path):

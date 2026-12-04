@@ -10,7 +10,9 @@ def convert_header_fields(header_fields: dict[str, Any]) -> list[dict[str, Any]]
     """
     entities: list[dict[str, Any]] = []
     for name, field_data in header_fields.items():
-        if isinstance(field_data, dict) and ("value" in field_data or "confidence" in field_data):
+        if isinstance(field_data, dict) and (
+            "value" in field_data or "confidence" in field_data
+        ):
             value = field_data.get("value", "")
             confidence = float(field_data.get("confidence", 0.0) or 0.0)
         else:
@@ -58,7 +60,9 @@ def normalize_payload(raw_data: dict[str, Any], doc_index: int = 0) -> dict[str,
         if not processed:
             raise ValueError("No 'processed' documents in payload")
         if doc_index >= len(processed):
-            raise ValueError(f"doc_index {doc_index} out of range (0-{len(processed) - 1})")
+            raise ValueError(
+                f"doc_index {doc_index} out of range (0-{len(processed) - 1})"
+            )
         doc = processed[doc_index]
     elif "headerFields" in raw_data or "header_fields" in raw_data:
         doc = raw_data
@@ -67,8 +71,10 @@ def normalize_payload(raw_data: dict[str, Any], doc_index: int = 0) -> dict[str,
         doc = {
             "attachment": raw_data.get("file_name", raw_data.get("attachment", "")),
             "headerFields": {
-                k: v for k, v in raw_data.items()
-                if k not in ("lineItems", "line_items") and isinstance(v, (str, int, float, dict))
+                k: v
+                for k, v in raw_data.items()
+                if k not in ("lineItems", "line_items")
+                and isinstance(v, (str, int, float, dict))
             },
             "lineItems": raw_data.get("lineItems", raw_data.get("line_items", [])),
         }

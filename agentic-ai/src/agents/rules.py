@@ -10,16 +10,26 @@ class DeterministicTriageRules:
 
     name = "FINANCE_RULES"
 
-    def run(self, *, file_name: str, classification: dict[str, Any], converted: dict[str, Any]) -> dict[str, Any]:
+    def run(
+        self,
+        *,
+        file_name: str,
+        classification: dict[str, Any],
+        converted: dict[str, Any],
+    ) -> dict[str, Any]:
         from triage.runner import run_triage
 
-        output = dict(run_triage(
-            classification_extraction=converted.get("classification_extraction", []),
-            detailed_extraction=converted.get("detailed_extraction", []),
-            line_items=converted.get("line_items", []),
-            file_name=file_name,
-            ai_core_classification=classification,
-        ))
+        output = dict(
+            run_triage(
+                classification_extraction=converted.get(
+                    "classification_extraction", []
+                ),
+                detailed_extraction=converted.get("detailed_extraction", []),
+                line_items=converted.get("line_items", []),
+                file_name=file_name,
+                ai_core_classification=classification,
+            )
+        )
         output["status"] = COMPLETED
         output["review_required"] = bool(output.get("review_required", False))
         output.setdefault("review_reason", None)

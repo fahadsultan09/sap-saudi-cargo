@@ -48,7 +48,12 @@ def save_attachment_to_temp(attachment: dict[str, Any]) -> Optional[str]:
     with os.fdopen(fd, "wb") as f:
         f.write(decoded)
 
-    logger.info("Saved attachment '%s' to temp file: %s (%d bytes)", att_name, temp_path, len(decoded))
+    logger.info(
+        "Saved attachment '%s' to temp file: %s (%d bytes)",
+        att_name,
+        temp_path,
+        len(decoded),
+    )
     return temp_path
 
 
@@ -76,7 +81,11 @@ def run_intake(
         user_id, api_token = get_credentials()
     except Exception as exc:
         logger.error("Could not get a Graph access token: %s", exc)
-        return {"error": f"Graph authentication failed: {exc}", "total_emails": 0, "emails": []}
+        return {
+            "error": f"Graph authentication failed: {exc}",
+            "total_emails": 0,
+            "emails": [],
+        }
     if not user_id or not api_token:
         return {
             "error": "Missing GRAPH_USER_ID, or neither GRAPH_TENANT_ID/GRAPH_CLIENT_ID/GRAPH_CLIENT_SECRET nor GRAPH_API_TOKEN is set",
@@ -95,7 +104,9 @@ def run_intake(
 
     emails = enrich_emails(emails, user_id, api_token)
 
-    logger.info("Intake complete: %d email(s) enriched and ready for triage", len(emails))
+    logger.info(
+        "Intake complete: %d email(s) enriched and ready for triage", len(emails)
+    )
     return {"total_emails": len(emails), "emails": emails, "errors": []}
 
 
@@ -125,7 +136,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Email Intake Agent: fetch and enrich the latest email from Microsoft Graph.",
     )
-    parser.add_argument("--top", type=int, default=1, help="Max emails to fetch (default: 1 = latest only)")
+    parser.add_argument(
+        "--top",
+        type=int,
+        default=1,
+        help="Max emails to fetch (default: 1 = latest only)",
+    )
     args = parser.parse_args()
 
     result = run_intake(top=args.top)
@@ -133,11 +149,18 @@ def main() -> None:
     print("\n" + "=" * 60)
     print("EMAIL INTAKE RESULTS")
     print("=" * 60)
-    print(json.dumps({
-        "total_emails": result["total_emails"],
-        "emails": len(result["emails"]),
-        "errors": result.get("errors", []),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "total_emails": result["total_emails"],
+                "emails": len(result["emails"]),
+                "errors": result.get("errors", []),
+            },
+            indent=2,
+        )
+    )
 
     for email in result["emails"]:
-        print(f"  subject='{email.subject[:50]}'  from={email.sender}  received={email.received_date}  attachments={len(email.attachments)}")
+        print(
+            f"  subject='{email.subject[:50]}'  from={email.sender}  received={email.received_date}  attachments={len(email.attachments)}"
+        )

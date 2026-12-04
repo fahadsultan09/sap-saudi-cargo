@@ -31,6 +31,23 @@ import ExtractionPanels from "../components/ExtractionPanels";
 import LifecycleRunway from "../components/LifecycleRunway";
 import "../reference-portal.css";
 
+// Steps of an agent that has not run yet.
+function PendingSteps({ steps }) {
+  return (
+    <div className="nfl-findings-list">
+      {(steps || []).map((s) => (
+        <div key={s.code} className="nfl-finding-card">
+          <div className="nfl-finding-head">
+            <span className="nfl-finding-title">{s.label}</span>
+            <span className="nfl-rule-badge">{s.status === "SKIPPED" ? "Skipped" : "Pending"}</span>
+          </div>
+          <div className="nfl-finding-reason">{s.reason}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AgentIcon({ agentKey, className = "" }) {
   switch (agentKey) {
     case "CLASSIFIER":
@@ -283,23 +300,30 @@ export default function Review({ session, clientConfig, showToast }) {
         const res = await apiJson("POST", `${casePath(caseId)}/${current.kind}`, {
           comment: text,
         });
+        const firstApproval = res?.stage === "FIRST_APPROVAL";
         setDecisionDone({
           action: current.kind,
           status: res?.status,
-          title:
-            current.kind === "approve"
+          title: firstApproval
+            ? "First Approval Given"
+            : current.kind === "approve"
               ? "Invoice Approved"
               : current.kind === "return"
               ? "Invoice Sent Back"
               : "Invoice Rejected",
-          message:
-            current.kind === "approve"
+          message: firstApproval
+            ? "The PO checks are now running."
+            : current.kind === "approve"
               ? "Decision recorded and queued for SAP posting."
               : current.kind === "return"
               ? "Invoice returned to Processor for correction."
               : "Invoice rejected and closed.",
         });
-        showToast?.(`Invoice ${current.kind === "return" ? "sent back" : `${current.kind}d`}`);
+        showToast?.(
+          firstApproval
+            ? "First approval recorded"
+            : `Invoice ${current.kind === "return" ? "sent back" : `${current.kind}d`}`
+        );
         await load();
       }
     } catch (err) {
@@ -539,7 +563,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           </div>
                         )}
 
-                        {agentKey === "CLASSIFIER" && (() => {
+                        {agentKey === "CLASSIFIER" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const docType = formatDocumentType(
                             step.details?.document_type || row?.document_type || row?.fields?.document_type || "invoice"
                           );
@@ -572,7 +596,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "SCANNER" && (
+                        {agentKey === "SCANNER" && step.status !== "pending" && !step.details?.placeholder && (
                           <div style={{ marginTop: "1rem" }}>
                             <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
                             {norm.subSteps.length > 0 && (
@@ -684,11 +708,11 @@ export default function Review({ session, clientConfig, showToast }) {
                                         : vStep.status;
                                     const out = formatOutcome(badgeSource);
                                     const statusClass =
-                                      vStep.status === "PASS" || vStep.success === true
+                                      vStep.status === "PASS" || vStep.status === "SUCCESS" || vStep.success === true
                                         ? "pass"
                                         : vStep.status === "NOT_IMPLEMENTED" || vStep.outcome === "NOT_RUN"
                                         ? "not_implemented"
-                                        : vStep.status === "FAIL"
+                                        : vStep.status === "FAIL" || vStep.status === "FAILED"
                                         ? "fail"
                                         : "unknown";
                                     const linesCount = vStep.details?.lines?.length;
@@ -771,7 +795,11 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "SOURCE_CHECK" && (() => {
+                        {(step.status === "pending" || step.details?.placeholder) && (
+                          <PendingSteps steps={step.details?.steps} />
+                        )}
+
+                        {agentKey === "SOURCE_CHECK" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const verdict = row?.validation?.source_verdict;
                           const comparisons = verdict?.comparisons || [];
                           const fallbackOutcome = formatOutcome(step.details?.verdict || "UNKNOWN");
@@ -812,7 +840,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "RECONCILER" && (() => {
+                        {agentKey === "RECONCILER" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const investigation = row?.validation?.investigation;
                           const findings = investigation?.findings || [];
                           const followUpActions = investigation?.follow_up_actions || [];

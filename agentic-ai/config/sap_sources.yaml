@@ -1,0 +1,77 @@
+# SAP data source configuration.
+#
+# Switch: set `default` and/or per-domain values to "excel" or "odata".
+# Env vars override this file: SAP_SOURCE (global) and SAP_SOURCE_<DOMAIN> (per domain).
+#
+# Field names under odata.tables.*.fields are EXAMPLES. Confirm every entity set and
+# property against the service's $metadata (…/$metadata) on your system before go-live.
+
+sap_sources:
+  default: excel
+  domains:
+    # vendors: odata          # uncomment to move one domain at a time
+    # bank_accounts: odata
+
+# ---------- Excel (current source) ----------
+excel:
+  base_dir: data/sap_excel    # relative to project root
+  tables:
+    vendor:
+      file: "LFA1 - SUPPLIER MASTER DATA.xlsx"
+      header_row: 0           # set if your export has title rows above the header
+      columns: {vendor_id: LIFNR, name: NAME1, country: LAND1}
+    po_header:
+      file: "EKKO-PO HEADER.xlsx"
+      columns: {po_number: EBELN, vendor_id: LIFNR, currency: WAERS}
+    po_lines:
+      file: "EKPO- PO LINE ITEM.xlsx"
+      columns: {po_number: EBELN, item: EBELP, material: MATNR, quantity: MENGE, net_price: NETPR, currency: WAERS}
+    gl_account:
+      file: "SKA1 - GL Account Master Data (Chart of Accounts).xlsx"
+      columns: {account: SAKNR, chart_of_accounts: KTOPL}
+    cost_center:
+      file: "CSKS - Cost Center Master Record.xlsx"
+      columns: {cost_center: KOSTL, controlling_area: KOKRS}
+    bank:
+      file: "LFBK - Vendor Master (Bank Details).xlsx"
+      columns: {vendor_id: LIFNR, bank_key: BANKL, account_number: BANKN}
+
+# ---------- OData (switch on when ready) ----------
+odata:
+  base_url: https://YOUR-SAP-HOST:44300
+  timeout_seconds: 30
+  max_retries: 3
+  auth:
+    username_env: SAP_ODATA_USER       # credentials come from env vars, never from this file
+    password_env: SAP_ODATA_PASSWORD
+  tables:
+    # STANDARD S/4HANA service
+    vendor:
+      service_path: /sap/opu/odata/sap/API_BUSINESS_PARTNER
+      entity_set: A_BusinessPartner
+      fields: {vendor_id: BusinessPartner, name: OrganizationBPName1}
+    # STANDARD purchase order service
+    po_header:
+      service_path: /sap/opu/odata/sap/API_PURCHASEORDER_PROCESS_SRV
+      entity_set: A_PurchaseOrder
+      fields: {po_number: PurchaseOrder, vendor_id: Supplier, currency: DocumentCurrency}
+    po_lines:
+      service_path: /sap/opu/odata/sap/API_PURCHASEORDER_PROCESS_SRV
+      entity_set: A_PurchaseOrderItem
+      fields: {po_number: PurchaseOrder, item: PurchaseOrderItem, material: Material,
+               quantity: OrderQuantity, net_price: NetPriceAmount, currency: DocumentCurrency}
+    # STANDARD chart of accounts service
+    gl_account:
+      service_path: /sap/opu/odata/sap/API_GLACCOUNTINCHARTOFACCOUNTS_SRV
+      entity_set: A_GLAccountInChartOfAccounts
+      fields: {account: GLAccount, chart_of_accounts: ChartOfAccounts}
+    # CUSTOM service (placeholder names: replace with your Z service and entity)
+    cost_center:
+      service_path: /sap/opu/odata/sap/ZCO_COSTCENTER_SRV
+      entity_set: ZCostCenterSet
+      fields: {cost_center: CostCenter, controlling_area: ControllingArea, name: CostCenterName}
+    # CUSTOM service (placeholder names)
+    bank:
+      service_path: /sap/opu/odata/sap/ZFI_VENDOR_BANK_SRV
+      entity_set: ZVendorBankSet
+      fields: {vendor_id: Supplier, bank_key: BankKey, account_number: BankAccount, iban: IBAN}

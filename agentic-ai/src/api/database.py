@@ -28,7 +28,9 @@ def _approval_request_id_is_not_null(conn: sqlite3.Connection) -> bool:
     columns = conn.execute("PRAGMA table_info(approval_decisions)").fetchall()
     if not columns:
         return False
-    column = next((item for item in columns if item["name"] == "approval_request_id"), None)
+    column = next(
+        (item for item in columns if item["name"] == "approval_request_id"), None
+    )
     return bool(column and column["notnull"] == 1)
 
 
@@ -75,7 +77,9 @@ def _ensure_approval_request_id_nullable(conn: sqlite3.Connection) -> None:
                 FROM approval_decisions
             """)
             conn.execute("DROP TABLE approval_decisions")
-            conn.execute("ALTER TABLE approval_decisions_new RENAME TO approval_decisions")
+            conn.execute(
+                "ALTER TABLE approval_decisions_new RENAME TO approval_decisions"
+            )
             conn.commit()
             return
         except sqlite3.OperationalError as exc:
@@ -240,22 +244,48 @@ def json_load(value: str | None, fallback: Any = None) -> Any:
         return {} if fallback is None else fallback
 
 
-def audit(conn: sqlite3.Connection, *, event_id: str, case_id: str, event_type: str,
-          actor_id: str, actor_role: str, reason: str = "", before: Any = None,
-          after: Any = None, metadata: Any = None, correlation_id: str | None = None) -> None:
-    conn.execute("""INSERT INTO audit_events
+def audit(
+    conn: sqlite3.Connection,
+    *,
+    event_id: str,
+    case_id: str,
+    event_type: str,
+    actor_id: str,
+    actor_role: str,
+    reason: str = "",
+    before: Any = None,
+    after: Any = None,
+    metadata: Any = None,
+    correlation_id: str | None = None,
+) -> None:
+    conn.execute(
+        """INSERT INTO audit_events
         (id, case_id, event_type, actor_id, actor_role, correlation_id, reason, before_json, after_json, metadata_json, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (event_id, case_id, event_type, actor_id, actor_role, correlation_id, reason,
-         json_dump(before) if before is not None else None,
-         json_dump(after) if after is not None else None,
-         json_dump(metadata or {}), utc_now()))
+        (
+            event_id,
+            case_id,
+            event_type,
+            actor_id,
+            actor_role,
+            correlation_id,
+            reason,
+            json_dump(before) if before is not None else None,
+            json_dump(after) if after is not None else None,
+            json_dump(metadata or {}),
+            utc_now(),
+        ),
+    )
 
 
 def row_to_case(row: sqlite3.Row) -> dict[str, Any]:
     item = dict(row)
-    for col, fallback in (("extracted_fields_json", {}), ("line_items_json", []),
-                          ("validation_json", {}), ("confirmed_checks_json", [])):
+    for col, fallback in (
+        ("extracted_fields_json", {}),
+        ("line_items_json", []),
+        ("validation_json", {}),
+        ("confirmed_checks_json", []),
+    ):
         item[col.removesuffix("_json")] = json_load(item.pop(col), fallback)
     item.pop("stored_path", None)
     return item

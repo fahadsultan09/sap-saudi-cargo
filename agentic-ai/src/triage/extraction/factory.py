@@ -1,5 +1,6 @@
 """Engine registry. Choose the engine by name or via EXTRACTION_ENGINE; the pipeline never
 imports a concrete engine, and SDKs for unused engines are never imported."""
+
 from __future__ import annotations
 
 import importlib
@@ -8,9 +9,9 @@ from typing import Any, Callable
 
 from .base import ExtractionEngine
 
-try:                                   # loads config/.env and exposes the default engine
-    from .. import config as _cfg      # type: ignore
-except Exception:                      # noqa: BLE001  (standalone use / tests)
+try:  # loads config/.env and exposes the default engine
+    from .. import config as _cfg  # type: ignore
+except Exception:  # noqa: BLE001  (standalone use / tests)
     _cfg = None
 
 _BUILTIN = {
@@ -34,13 +35,24 @@ def available_engines() -> list[str]:
 
 
 def get_engine(name: str | None = None, **kwargs: Any) -> ExtractionEngine:
-    
+
     print("EXTRACTION_ENGINE:", os.getenv("EXTRACTION_ENGINE"))
-    key = (name or os.getenv("EXTRACTION_ENGINE") or getattr(_cfg, "EXTRACTION_ENGINE", "") or "sap").strip().lower()
+    key = (
+        (
+            name
+            or os.getenv("EXTRACTION_ENGINE")
+            or getattr(_cfg, "EXTRACTION_ENGINE", "")
+            or "sap"
+        )
+        .strip()
+        .lower()
+    )
     if key in _CUSTOM:
         return _CUSTOM[key](**kwargs)
     if key not in _BUILTIN:
-        raise ValueError(f"Unknown extraction engine '{key}'. Available: {', '.join(available_engines())}")
+        raise ValueError(
+            f"Unknown extraction engine '{key}'. Available: {', '.join(available_engines())}"
+        )
     module, cls = _BUILTIN[key]
     mod = importlib.import_module(f".engines.{module}", package=__package__)
     return getattr(mod, cls)(**kwargs)

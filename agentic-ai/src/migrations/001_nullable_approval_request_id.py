@@ -32,9 +32,7 @@ def migrate() -> None:
         # Must be set outside a transaction in SQLite.
         conn.execute("PRAGMA foreign_keys = OFF")
 
-        columns = conn.execute(
-            "PRAGMA table_info(approval_decisions)"
-        ).fetchall()
+        columns = conn.execute("PRAGMA table_info(approval_decisions)").fetchall()
         if not columns:
             raise RuntimeError(
                 "Table approval_decisions does not exist. Initialize the database first."
@@ -91,11 +89,12 @@ def migrate() -> None:
             "PRAGMA table_info(approval_decisions)"
         ).fetchall()
         migrated_column = next(
-            item for item in migrated_columns
-            if item["name"] == "approval_request_id"
+            item for item in migrated_columns if item["name"] == "approval_request_id"
         )
         if migrated_column["notnull"] != 0:
-            raise RuntimeError("Migration verification failed: column is still NOT NULL.")
+            raise RuntimeError(
+                "Migration verification failed: column is still NOT NULL."
+            )
 
         violations = conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
@@ -104,9 +103,7 @@ def migrate() -> None:
                 f"Backup is available at {backup_path}."
             )
 
-        count = conn.execute(
-            "SELECT COUNT(*) FROM approval_decisions"
-        ).fetchone()[0]
+        count = conn.execute("SELECT COUNT(*) FROM approval_decisions").fetchone()[0]
         print("Migration completed successfully.")
         print("approval_decisions.approval_request_id is now nullable.")
         print(f"Preserved decision rows: {count}")

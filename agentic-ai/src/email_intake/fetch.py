@@ -82,6 +82,7 @@ def _graph_get(
 @dataclass
 class EmailMessage:
     """Normalised email representation returned by the Email Intake Agent."""
+
     message_id: str
     subject: str
     sender: str
@@ -109,13 +110,15 @@ def fetch_emails(user_id: str, api_token: str, top: int = 1) -> list[EmailMessag
     Tries the direct Graph API first (Bearer token).  If that fails, falls
     back to the local graph_mail_real.py proxy (api_token query parameter).
     """
-    logger.info("Node 1: Fetching latest email(s) from Graph API for user %s …", user_id)
+    logger.info(
+        "Node 1: Fetching latest email(s) from Graph API for user %s …", user_id
+    )
 
     params = {
         "$top": top,
         "$orderby": "receivedDateTime desc",
         "$select": "id,subject,from,toRecipients,receivedDateTime,bodyPreview,"
-                    "hasAttachments,importance,isRead",
+        "hasAttachments,importance,isRead",
     }
 
     data = _graph_get(
@@ -139,18 +142,20 @@ def fetch_emails(user_id: str, api_token: str, top: int = 1) -> list[EmailMessag
             r.get("emailAddress", {}).get("address", "")
             for r in msg.get("toRecipients", [])
         ]
-        emails.append(EmailMessage(
-            message_id=msg.get("id", ""),
-            subject=msg.get("subject", ""),
-            sender=sender_email,
-            sender_name=sender_name,
-            recipients=recipients,
-            received_date=msg.get("receivedDateTime", ""),
-            body_preview=msg.get("bodyPreview", ""),
-            has_attachments=msg.get("hasAttachments", False),
-            importance=msg.get("importance", "normal"),
-            is_read=msg.get("isRead", False),
-        ))
+        emails.append(
+            EmailMessage(
+                message_id=msg.get("id", ""),
+                subject=msg.get("subject", ""),
+                sender=sender_email,
+                sender_name=sender_name,
+                recipients=recipients,
+                received_date=msg.get("receivedDateTime", ""),
+                body_preview=msg.get("bodyPreview", ""),
+                has_attachments=msg.get("hasAttachments", False),
+                importance=msg.get("importance", "normal"),
+                is_read=msg.get("isRead", False),
+            )
+        )
 
     return emails
 
@@ -158,13 +163,17 @@ def fetch_emails(user_id: str, api_token: str, top: int = 1) -> list[EmailMessag
 # ── Node 2: Enrich Emails ──────────────────────────────────────────────────
 
 
-def enrich_emails(emails: list[EmailMessage], user_id: str, api_token: str) -> list[EmailMessage]:
+def enrich_emails(
+    emails: list[EmailMessage], user_id: str, api_token: str
+) -> list[EmailMessage]:
     """Fetch full body content and attachment metadata for each email.
 
     Tries the direct Graph API first; falls back to the local proxy per
     request if direct access fails.
     """
-    logger.info("Node 2: Enriching %d emails with full body and attachments …", len(emails))
+    logger.info(
+        "Node 2: Enriching %d emails with full body and attachments …", len(emails)
+    )
 
     base_path = f"users/{user_id}/messages"
 
@@ -188,7 +197,9 @@ def enrich_emails(emails: list[EmailMessage], user_id: str, api_token: str) -> l
             if att_data is not None:
                 email.attachments = att_data.get("value", [])
             else:
-                logger.warning("Could not fetch attachments for %s", email.message_id[:20])
+                logger.warning(
+                    "Could not fetch attachments for %s", email.message_id[:20]
+                )
 
     logger.info(
         "Enrichment complete: %d emails with body content, %d with attachments",

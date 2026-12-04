@@ -10,7 +10,10 @@ _bearer = HTTPBearer(auto_error=False)
 VALID_ROLES = {"AP_PROCESSOR", "AP_APPROVER", "FINANCE_MANAGER", "ADMIN"}
 
 
-def get_actor(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Actor:
+def get_actor(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> Actor:
     """Resolve actor from development headers or a verified HS256 JWT.
 
     Development headers are deliberately unavailable outside APP_ENV=development.
@@ -24,13 +27,16 @@ def get_actor(request: Request, credentials: HTTPAuthorizationCredentials | None
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Development auth requires X-User-Id and X-User-Role headers",
             )
-        return Actor(user_id=user_id, role=role, email=request.headers.get("x-user-email"))
+        return Actor(
+            user_id=user_id, role=role, email=request.headers.get("x-user-email")
+        )
 
     if not credentials or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Bearer token required")
     try:
         import jwt
         from .config import JWT_SECRET
+
         options = {"require": ["sub", "exp"]}
         kwargs = {"algorithms": ["HS256"], "options": options}
         if JWT_ISSUER:
@@ -44,7 +50,9 @@ def get_actor(request: Request, credentials: HTTPAuthorizationCredentials | None
             raise ValueError("Missing or invalid subject/role claims")
         return Actor(user_id=user_id, role=role, email=payload.get("email"))
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+        raise HTTPException(
+            status_code=401, detail="Invalid or expired access token"
+        ) from exc
 
 
 def require_roles(*roles: str):
@@ -52,4 +60,5 @@ def require_roles(*roles: str):
         if actor.role not in roles:
             raise HTTPException(status_code=403, detail="Insufficient role permissions")
         return actor
+
     return dependency

@@ -3,6 +3,7 @@
 status : StepStatus  - did this step, job, or agent run finish? (completed | skipped | failed)
 result : CheckState  - what did a check decide?                  (PASS | FAIL | UNKNOWN | NOT_RUN | NOT_IMPLEMENTED)
 """
+
 from __future__ import annotations
 
 from typing import Final, Literal
@@ -28,4 +29,3 @@ COMPARISON_TO_CHECK: Final = {
     "NOT_ON_INVOICE": UNKNOWN,
     "ERROR": UNKNOWN,
 }
-
