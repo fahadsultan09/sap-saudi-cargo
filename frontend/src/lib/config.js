@@ -1,4 +1,4 @@
-import { APPROVER_ROLES, PROCESSOR_ROLES } from "../constants/statuses.js";
+import { APPROVER_ROLES, PROCESSOR_ROLES, ROLES } from "../constants/statuses.js";
 
 export const config = {
   // Always use the same origin (Gateway in prod, Vite proxy in dev).
@@ -22,4 +22,8 @@ export function canProcess(session) {
 
 export function canApprove(session) {
   return roleList(session).some((r) => APPROVER_ROLES.has(r));
+}
+
+export function canAdmin(session) {
+  return roleList(session).includes(ROLES.ADMIN);
 }
