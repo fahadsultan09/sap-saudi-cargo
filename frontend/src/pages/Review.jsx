@@ -28,6 +28,23 @@ import InvoicePdf from "../components/InvoicePdf";
 import ExtractionPanels from "../components/ExtractionPanels";
 import "../reference-portal.css";
 
+// Steps of an agent that has not run yet.
+function PendingSteps({ steps }) {
+  return (
+    <div className="nfl-findings-list">
+      {(steps || []).map((s) => (
+        <div key={s.code} className="nfl-finding-card">
+          <div className="nfl-finding-head">
+            <span className="nfl-finding-title">{s.label}</span>
+            <span className="nfl-rule-badge">{s.status === "SKIPPED" ? "Skipped" : "Pending"}</span>
+          </div>
+          <div className="nfl-finding-reason">{s.reason}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AgentIcon({ agentKey, className = "" }) {
   switch (agentKey) {
     case "CLASSIFIER":
@@ -257,6 +274,7 @@ export default function Review({ session, clientConfig, showToast }) {
 
   const activeStepIndex = useMemo(() => {
     const st = row?.status;
+    if (row?.validation?.first_approval?.status === "PENDING") return 4;
     if (st === "POSTED") return 12;
     if (st === "POSTING") return 9;
     if (st === "APPROVED") return 9;
@@ -265,7 +283,7 @@ export default function Review({ session, clientConfig, showToast }) {
     if (st === "REJECTED" || st === "PROCESSING_ERROR") return 3;
     if (perms.isProcessing) return 2;
     return 0;
-  }, [row?.status, perms.isProcessing]);
+  }, [row?.status, row?.validation?.first_approval?.status, perms.isProcessing]);
 
   async function onModalSubmit(text) {
     const current = modal;
@@ -297,23 +315,30 @@ export default function Review({ session, clientConfig, showToast }) {
         const res = await apiJson("POST", `${casePath(caseId)}/${current.kind}`, {
           comment: text,
         });
+        const firstApproval = res?.stage === "FIRST_APPROVAL";
         setDecisionDone({
           action: current.kind,
           status: res?.status,
-          title:
-            current.kind === "approve"
+          title: firstApproval
+            ? "First Approval Given"
+            : current.kind === "approve"
               ? "Invoice Approved"
               : current.kind === "return"
               ? "Invoice Sent Back"
               : "Invoice Rejected",
-          message:
-            current.kind === "approve"
+          message: firstApproval
+            ? "The PO checks are now running."
+            : current.kind === "approve"
               ? "Decision recorded and queued for SAP posting."
               : current.kind === "return"
               ? "Invoice returned to Processor for correction."
               : "Invoice rejected and closed.",
         });
-        showToast?.(`Invoice ${current.kind === "return" ? "sent back" : `${current.kind}d`}`);
+        showToast?.(
+          firstApproval
+            ? "First approval recorded"
+            : `Invoice ${current.kind === "return" ? "sent back" : `${current.kind}d`}`
+        );
         await load();
       }
     } catch (err) {
@@ -562,9 +587,11 @@ export default function Review({ session, clientConfig, showToast }) {
                   ? "Review Required"
                   : isWorking
                   ? "Working"
+                  : String(step.status).toLowerCase() === "skipped"
+                  ? "Skipped"
                   : isCompleted
                   ? "Completed"
-                  : "Queued";
+                  : "Pending";
 
                 const isExpanded = expandedAgents[agentKey] !== undefined ? expandedAgents[agentKey] : true;
                 const durationSec =
@@ -620,7 +647,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           </div>
                         )}
 
-                        {agentKey === "CLASSIFIER" && (() => {
+                        {agentKey === "CLASSIFIER" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const docType = formatDocumentType(
                             step.details?.document_type || row?.document_type || row?.fields?.document_type || "invoice"
                           );
@@ -653,9 +680,9 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "SCANNER" && (
+                        {agentKey === "SCANNER" && step.status !== "pending" && !step.details?.placeholder && (
                           <div style={{ marginTop: "1rem" }}>
-                            <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
+                            <ExtractionPanels row={row} steps={step.details?.steps} onViewDocument={() => setShowSourcesModal(true)} />
                           </div>
                         )}
 
@@ -698,7 +725,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           </table>
                         )}
 
-                        {agentKey === "VERIFIER" && (() => {
+                        {agentKey === "VERIFIER" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const verifierSteps =
                             step.details?.steps ||
                             row?.validation?.verifier_matching?.steps ||
@@ -734,20 +761,23 @@ export default function Review({ session, clientConfig, showToast }) {
                               {verifierSteps.length > 0 ? (
                                 <div className="nfl-verifier-steps-deck">
                                   {verifierSteps.map((vStep, sIdx) => {
-                                    const out = formatOutcome(vStep.status);
+                                    // Step statuses (SUCCESS/FAILED/...) in the words the badges know.
+                                    const out = formatOutcome(
+                                      { SUCCESS: "PASS", FAILED: "FAIL", SKIPPED: "NOT_RUN" }[vStep.status] || vStep.status,
+                                    );
                                     const statusClass =
-                                      vStep.status === "PASS" || vStep.success === true
+                                      vStep.status === "PASS" || vStep.status === "SUCCESS" || vStep.success === true
                                         ? "pass"
-                                        : vStep.status === "NOT_IMPLEMENTED"
+                                        : ["NOT_IMPLEMENTED", "SKIPPED", "PENDING"].includes(vStep.status)
                                         ? "not_implemented"
-                                        : vStep.status === "FAIL"
+                                        : vStep.status === "FAIL" || vStep.status === "FAILED"
                                         ? "fail"
                                         : "unknown";
                                     const linesCount = vStep.details?.lines?.length;
                                     const sesSheet = vStep.details?.sheets?.[0];
 
                                     return (
-                                      <div key={vStep.step || sIdx} className={`nfl-vstep-card status-${statusClass}`}>
+                                      <div key={vStep.code || vStep.step || sIdx} className={`nfl-vstep-card status-${statusClass}`}>
                                         <div className="nfl-vstep-left">
                                           <div className={`nfl-vstep-indicator ${statusClass}`}>
                                             {statusClass === "pass" ? "✓" : statusClass === "unknown" ? "!" : statusClass === "not_implemented" ? "—" : "✕"}
@@ -769,12 +799,12 @@ export default function Review({ session, clientConfig, showToast }) {
                                                 </span>
                                               )}
                                             </div>
-                                            <div className="nfl-vstep-msg">{humanizeSummaryText(vStep.message)}</div>
+                                            <div className="nfl-vstep-msg">{humanizeSummaryText(vStep.reason || vStep.message)}</div>
                                           </div>
                                         </div>
 
                                         <div className="nfl-vstep-right">
-                                          {vStep.step === "po_lookup" && row?.po_number && (
+                                          {(vStep.code === "PO_LOOKUP" || vStep.step === "po_lookup") && row?.po_number && (
                                             <button
                                               type="button"
                                               className="nfl-vstep-btn"
@@ -812,7 +842,11 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "SOURCE_CHECK" && (() => {
+                        {(step.status === "pending" || step.details?.placeholder) && (
+                          <PendingSteps steps={step.details?.steps} />
+                        )}
+
+                        {agentKey === "SOURCE_CHECK" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const verdict = row?.validation?.source_verdict;
                           const comparisons = verdict?.comparisons || [];
                           const fallbackOutcome = formatOutcome(step.details?.verdict || "UNKNOWN");
@@ -853,7 +887,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           );
                         })()}
 
-                        {agentKey === "RECONCILER" && (() => {
+                        {agentKey === "RECONCILER" && step.status !== "pending" && !step.details?.placeholder && (() => {
                           const investigation = row?.validation?.investigation;
                           const findings = investigation?.findings || [];
                           const followUpActions = investigation?.follow_up_actions || [];

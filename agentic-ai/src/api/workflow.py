@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from pathlib import Path
 from typing import Any
@@ -9,13 +10,40 @@ from agents.review_policy import decide_review
 from .config import AGENT_MODE, SAP_PROCESSING_ENABLED
 from .database import audit, connect, json_dump, row_to_case, utc_now
 
-from agents.orchestrator import APAgentOrchestrator
+from agents.orchestrator import APAgentOrchestrator, bare_po_number
 from agents.scanner import ScannerExtractionAgent
 from agents.source_check import SourceCheckAgent
 from agents.verifier import VerifierMatchingAgent
+from integrations.excel_sap_finance_reader import ExcelSAPFinanceReader
+from integrations.excel_sap_reader import ExcelSAPReadOnlyReader
 from integrations.sap_reader import build_sap_reader
 
 logger = logging.getLogger("ap_workflow")
+
+# Header fields the case must have before it can be routed for approval.
+REQUIRED_FIELDS = (
+    "invoice_number",
+    "invoice_date",
+    "supplier_name",
+    "total_amount",
+    "currency",
+)
+
+# Checks that must pass (or be not applicable) before the case can be routed for approval.
+REQUIRED_CHECKS = ("vendor", "po", "duplicate", "bank")
+
+PASSING_CHECKS = {
+    "passed",
+    "pass",
+    "valid",
+    "clear",
+    "no_duplicate",
+    "not_applicable",
+}
+
+
+def _passed(value: object) -> bool:
+    return str(value or "not_checked").strip().lower() in PASSING_CHECKS
 
 
 def _set_status(
@@ -43,6 +71,7 @@ def _set_status(
             company_code=COALESCE(?, company_code), currency=COALESCE(?, currency),
             total_amount=COALESCE(?, total_amount), invoice_date=COALESCE(?, invoice_date),
             po_number=COALESCE(?, po_number), document_type=COALESCE(?, document_type),
+            supplier_id=COALESCE(?, supplier_id),
             extracted_fields_json=?, line_items_json=?, validation_json=?, updated_at=?, version=version+1 WHERE id=?""",
             (
                 status,
@@ -59,6 +88,7 @@ def _set_status(
                 fields.get("invoice_date"),
                 fields.get("po_number"),
                 fields.get("document_type"),
+                fields.get("supplier_id") or None,
                 json_dump(fields.get("extracted_header_fields", fields)),
                 json_dump(fields.get("line_items", [])),
                 json_dump(validation or {}),
@@ -168,7 +198,14 @@ def _build_workflow_report(
 
     def check_status(value):
         normalized = str(value or "not_checked").strip().lower()
-        if normalized in {"passed", "pass", "valid", "clear", "no_duplicate"}:
+        if normalized in {
+            "passed",
+            "pass",
+            "valid",
+            "clear",
+            "no_duplicate",
+            "not_applicable",
+        }:
             return "PASS"
         if normalized in {"failed", "fail", "invalid", "mismatch"}:
             return "WARN"
@@ -471,22 +508,23 @@ def build_agent_run() -> tuple[APAgentOrchestrator, dict[str, Any] | None]:
     if AGENT_MODE != "sap":
         return APAgentOrchestrator(), None
     sap_reader = build_sap_reader()
+    # SOURCE_CHECK needs the PO reader (context + history) and the finance reader (bank, SES,
+    # account assignment, G/L, cost center). SAPReader has neither interface, so pass both here.
+    excel_dir = os.environ.get("SAP_EXCEL_DIR") or None
     return (
         APAgentOrchestrator(
             scanner=ScannerExtractionAgent(sap_reader=sap_reader),
             verifier=VerifierMatchingAgent(sap_reader=sap_reader),
-            source_check=SourceCheckAgent(sap_reader, sap_reader),
+            source_check=SourceCheckAgent(
+                ExcelSAPReadOnlyReader(excel_dir), ExcelSAPFinanceReader(excel_dir)
+            ),
         ),
         {},
     )
 
 
 def process_case(case_id: str) -> None:
-    """Run existing AI Core -> Document AI -> triage modules for an uploaded case.
-
-    External processing is opt-in. With it disabled, the case remains visible in
-    manual review rather than being falsely marked as validated or approved.
-    """
+    """Run the agents for an uploaded case. Routing only: never approves or posts to SAP."""
     with connect() as conn:
         row = conn.execute("SELECT * FROM ap_cases WHERE id = ?", (case_id,)).fetchone()
     if row is None:
@@ -502,8 +540,8 @@ def process_case(case_id: str) -> None:
                 "checks": {
                     "vendor": "not_checked",
                     "po": "not_checked",
-                    "tax": "not_checked",
                     "duplicate": "not_checked",
+                    "bank": "not_checked",
                 },
                 "agent_trace": [],
             },
@@ -518,68 +556,28 @@ def process_case(case_id: str) -> None:
             extended_context=extended_context,
         )
 
-        result = agent_result.triage
         classification = agent_result.classification
         extraction = agent_result.extraction
-        raw_dox = extraction.get("raw_job", {})
-        fields = dict(result.get("extracted_header_fields", {}))
-        fields["extracted_header_fields"] = result.get("extracted_header_fields", {})
-        fields["line_items"] = result.get("line_items", [])
-        fields["document_type"] = result.get("document_type")
+        converted = (extraction.get("data") or {}).get("converted") or {}
+
+        fields = dict(converted.get("invoice_source") or {})
+        # Save the bare EBELN the agents looked up, not the printed label ("PO 4500001234").
+        if fields.get("po_number"):
+            fields["po_number"] = bare_po_number(fields["po_number"])
+        fields["line_items"] = converted.get("line_items") or []
+        fields["document_type"] = classification.get("document_type")
+
+        missing_fields = [f for f in REQUIRED_FIELDS if fields.get(f) in (None, "")]
 
         validation = dict(agent_result.validation)
         validation["agent_mode"] = AGENT_MODE
-
-        if AGENT_MODE == "mock":
-            validation.setdefault("blocking", []).append(
-                "MOCK_AGENT_MODE_NOT_FOR_PRODUCTION"
-            )
-
-        # Read the actual outputs from classification and finance triage.
         checks = validation.get("checks") or {}
-        missing_fields = (
-            result.get("missing_fields") or validation.get("missing_fields") or []
-        )
 
-        # Only explicitly successful checks count as passed.
-        duplicate_status = str(checks.get("duplicate", "not_checked")).strip().lower()
+        # No field-level confidence is exposed yet, so this stays False.
+        critical_fields_confident = False
 
-        duplicate_check_passed = duplicate_status in {
-            "passed",
-            "pass",
-            "clear",
-            "no_duplicate",
-        }
-
-        # The current orchestrator does not expose field-level confidence
-        # scores. Keep this False until those scores are implemented.
-        REQUIRED = (
-            "invoice_number",
-            "invoice_date",
-            "supplier_name",
-            "total_amount",
-            "currency",
-        )
-        flags = result.get("field_flags") or {}
-        critical_fields_confident = all(
-            (flags.get(f) or {}).get("confidence_reported")
-            and not (flags.get(f) or {}).get("is_low_confidence")
-            for f in REQUIRED
-        )
-
-        # Do not assume unimplemented vendor, PO, or tax checks succeeded.
-        required_checks = ("vendor", "po", "tax", "duplicate")
-        business_checks_passed = all(
-            str(checks.get(name, "not_checked")).strip().lower()
-            in {"passed", "pass", "valid", "clear", "no_duplicate"}
-            for name in required_checks
-        )
-
-        validation_passed = (
-            not validation.get("blocking")
-            and not result.get("review_required", False)
-            and business_checks_passed
-        )
+        business_checks_passed = all(_passed(checks.get(n)) for n in REQUIRED_CHECKS)
+        validation_passed = not validation.get("blocking") and business_checks_passed
 
         review_decision = decide_review(
             classification=classification.get("document_type"),
@@ -587,25 +585,15 @@ def process_case(case_id: str) -> None:
             validation_passed=validation_passed,
             required_fields_complete=not bool(missing_fields),
             critical_fields_confident=critical_fields_confident,
-            duplicate_check_passed=duplicate_check_passed,
+            duplicate_check_passed=_passed(checks.get("duplicate")),
         )
-
-        # Persist the decision so the UI and reviewers can explain the route.
         validation["review_decision"] = review_decision.to_dict()
-
-        # Invoice vs SAP (Excel exports) or synthesized field comparison rows.
-        validation = attach_comparison(fields, validation)
 
         business_duplicate = _find_business_duplicate(case_id, fields)
         if business_duplicate:
             validation["business_duplicate"] = business_duplicate
-            validation["checks"] = dict(validation.get("checks") or {})
+            validation["checks"] = dict(checks)
             validation["checks"]["duplicate"] = "suspected_duplicate"
-
-        reason = result.get("review_reason") or (
-            "Classification and extraction completed. "
-            "Review the extracted fields and complete finance checks."
-        )
 
         if business_duplicate:
             status = "NEEDS_REVIEW"
@@ -617,14 +605,17 @@ def process_case(case_id: str) -> None:
             status = "NEEDS_REVIEW"
             reason = "Manual review required: " + "; ".join(review_decision.reasons)
         else:
-            # This is a routing state only, not an approval or SAP posting.
+            # Routing state only, not an approval or SAP posting.
             status = "READY_FOR_APPROVAL"
             reason = "Automatic eligibility checks passed; awaiting approval."
 
         validation["workflow_report"] = _build_workflow_report(
             file_name=row["file_name"],
             fields=fields,
-            result=result,
+            result={
+                "missing_fields": missing_fields,
+                "document_type": classification.get("document_type"),
+            },
             classification=classification,
             extraction=extraction,
             validation=validation,

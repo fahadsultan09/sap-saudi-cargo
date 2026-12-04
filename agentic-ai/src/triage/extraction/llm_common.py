@@ -34,12 +34,16 @@ Never guess, infer or compute a value that is not on the document.
   "supplier_vat_number": string,            // seller's VAT or tax registration number
   "supplier_registration_number": string,   // seller's company registration number (e.g. CRN)
   "company_name": string,                   // buyer / bill-to party
+  "company_code": string,                   // buyer's SAP company code, only when printed, e.g. "Company Code: 1000"
   "company_address": string,
   "customer_number": string,                // buyer's customer or account number
   "company_vat_number": string,             // buyer's VAT or tax number
   "po_number": string,                      // purchase order number shown at header level
+  "vendor_number": string,                  // supplier's SAP vendor number, only when printed, e.g. "Vendor No: 100001"
   "bank_name": string,
   "iban": string,
+  "bank_account": string,                   // supplier's bank account number, if printed apart from the IBAN
+  "bank_key": string,                       // supplier's bank key, SWIFT/BIC or routing code
   "currency": "ISO 4217 code, e.g. EUR, USD, INR",
   "net_amount": number,                     // total before tax
   "tax_amount": number,
@@ -129,12 +133,16 @@ TEXT_FIELDS = (
     "supplier_vat_number",
     "supplier_registration_number",
     "company_name",
+    "company_code",
     "company_address",
     "customer_number",
     "company_vat_number",
     "po_number",
+    "vendor_number",
     "bank_name",
     "iban",
+    "bank_account",
+    "bank_key",
     "currency",
 )
 DATE_FIELDS = ("invoice_date", "supply_date", "due_date")
@@ -162,12 +170,16 @@ class LLMInvoice(BaseModel):
     supplier_vat_number: Optional[str] = None
     supplier_registration_number: Optional[str] = None
     company_name: Optional[str] = None
+    company_code: Optional[str] = None
     company_address: Optional[str] = None
     customer_number: Optional[str] = None
     company_vat_number: Optional[str] = None
     po_number: Optional[str] = None
     bank_name: Optional[str] = None
     iban: Optional[str] = None
+    vendor_number: Optional[str] = None
+    bank_account: Optional[str] = None
+    bank_key: Optional[str] = None
     currency: Optional[str] = None
     net_amount: Optional[float] = None
     tax_amount: Optional[float] = None

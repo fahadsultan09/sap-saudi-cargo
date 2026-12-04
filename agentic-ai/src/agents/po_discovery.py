@@ -29,6 +29,7 @@ from messages import say
 
 from .non_po_policy import NonPoPolicy, PolicyOutcome, evaluate_non_po
 from .result import Issue, Step, make_step
+from .source_check import _same_name
 from shared.status import Severity, Status
 
 
@@ -113,6 +114,63 @@ def _step(
     return step
 
 
+def identify_supplier(
+    reader: Any,
+    *,
+    supplier_number: object = "",
+    name: object = "",
+    tax_id: object = "",
+    iban: object = "",
+    bank_account: object = "",
+    bank_key: object = "",
+) -> dict[str, Any]:
+    """Find the SAP supplier of an invoice that has no PO (Scenario 3).
+
+    In order: LFA1 by supplier number and name; by tax ID (STCD1/STCD2); by bank account
+    (TIBAN for an IBAN, else LFBK). The first single match wins. SAP errors are raised.
+
+    method: NUMBER_AND_NAME, NUMBER_ONLY (no name on the invoice), TAX_ID, BANK or "".
+    """
+    number, name, tax_id = (str(v or "").strip() for v in (supplier_number, name, tax_id))
+    iban, bank_account, bank_key = (
+        str(v or "").strip() for v in (iban, bank_account, bank_key)
+    )
+    result: dict[str, Any] = {
+        "vendor_id": "",
+        "method": "",
+        "tried": [],
+        "number_name_mismatch": "",  # SAP name when the number belongs to someone else
+    }
+
+    def found(vendor_id: str, method: str) -> dict[str, Any]:
+        master = reader.get_vendor_master(vendor_id)
+        result.update(vendor_id=master["vendor_id"] if master else vendor_id, method=method)
+        return result
+
+    if number:
+        result["tried"].append("supplier number and name")
+        master = reader.get_vendor_master(number)
+        if master and not name:
+            return found(number, "NUMBER_ONLY")
+        if master and _same_name(name, master.get("name", "")):
+            return found(number, "NUMBER_AND_NAME")
+        if master:
+            result["number_name_mismatch"] = master.get("name", "")
+    if tax_id:
+        result["tried"].append("tax ID")
+        vendor_id = reader.find_vendor_by_tax_id(tax_id)
+        if vendor_id:
+            return found(vendor_id, "TAX_ID")
+    if iban or (bank_account and bank_key):
+        result["tried"].append("bank account")
+        matches = reader.find_vendors_by_bank(
+            iban=iban, account=bank_account, bank_key=bank_key
+        )
+        if len(matches) == 1:
+            return found(matches[0], "BANK")
+    return result
+
+
 def filter_candidates(
     invoice: Mapping[str, object], candidates: Iterable[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -120,12 +178,13 @@ def filter_candidates(
 
     The amount is deliberately not a filter. It is only shown for comparison.
     """
-    supplier = str(invoice.get("supplier_id") or "").strip()
+    # LIFNR is zero-padded in some exports and not in others.
+    supplier = str(invoice.get("supplier_id") or "").strip().lstrip("0")
     company = str(invoice.get("company_code") or "").strip()
     currency = str(invoice.get("currency") or "").strip().upper()
     kept: list[dict[str, Any]] = []
     for po in candidates:
-        if str(po.get("supplier") or "").strip() != supplier:
+        if str(po.get("supplier") or "").strip().lstrip("0") != supplier:
             continue
         if company and str(po.get("company_code") or "").strip() != company:
             continue

@@ -29,7 +29,7 @@ def progress_snapshot(
         }
 
     if extraction:
-        converted = extraction.get("converted") or {}
+        converted = (extraction.get("data") or {}).get("converted") or {}
         invoice = dict(converted.get("invoice_source") or {})
         invoice["supplier_id"] = (
             invoice.get("vendor_number") or invoice.get("supplier_id") or ""

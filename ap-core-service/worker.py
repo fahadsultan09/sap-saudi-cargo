@@ -28,17 +28,27 @@ DB_PATH = Path(
 DOCUMENTS_DIR = DB_PATH.parent / "documents"
 
 
-def process_with_progress(client: APCoreClient, case_id: str, pdf_path: Path, file_name: str) -> dict:
+def process_with_progress(
+    client: APCoreClient,
+    case_id: str,
+    pdf_path: Path,
+    file_name: str,
+    stage: str = "intake",
+    resume: dict | None = None,
+) -> dict:
     """Send the PDF to the agents and pass each finished step on to AP Core while they run,
     so the review screen moves live. Returns the agents' final result."""
     agent_trace: list[dict] = []
     source_checks: list[dict] = []
     snapshot: dict = {}
+    extra = {}
+    if resume is not None:
+        extra["resume"] = ("resume.json", json.dumps(resume).encode(), "application/json")
     with pdf_path.open("rb") as pdf, httpx.stream(
         "POST",
         f"{AGENTIC_AI_URL}/internal/v1/process-document",
-        data={"file_name": file_name, "stream": "true"},
-        files={"file": (file_name, pdf, "application/pdf")},
+        data={"file_name": file_name, "stream": "true", "stage": stage},
+        files={"file": (file_name, pdf, "application/pdf"), **extra},
         timeout=300,
     ) as response:
         response.raise_for_status()
@@ -103,7 +113,11 @@ def process_once() -> bool:
 
             logger.info("Processing case %s", case_id)
 
-            result = process_with_progress(client, case_id, pdf_path, file_name)
+            stage = payload.get("stage") or "intake"
+            logger.info("Case %s stage=%s", case_id, stage)
+            result = process_with_progress(
+                client, case_id, pdf_path, file_name, stage, payload.get("resume")
+            )
 
             fields = result.get("fields")
             if not isinstance(fields, dict):

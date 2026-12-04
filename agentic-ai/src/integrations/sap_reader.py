@@ -50,6 +50,13 @@ FILES = {
     "service_accounts": "ESKN - Service Account Assignment.xlsx",
     "ses": "ESSR - Service Entry Sheet Header Data.xlsx",
     "po_history": "EKBE - PO History.xlsx",
+    # PO release strategy. po_release and po_plant are further columns of EKKO and EKPO.
+    "po_release": "EKKO - PO Header.xlsx",
+    "po_plant": "EKPO - PO Line Item.xlsx",
+    "release_strategy": "T16FS - Release Strategies.xlsx",
+    "release_code": "T16FC - Release Codes.xlsx",
+    "release_text": "T16FD - Release Code Texts.xlsx",
+    "release_agent": "T16FW - Release Code Users.xlsx",
 }
 
 # table -> logical field -> column header in the export.
@@ -58,7 +65,11 @@ COLUMNS: dict[str, dict[str, str]] = {
         "vendor_id": "Supplier",
         "name": "Name",
         "country": "Country/Region Key",
-        "tax_id": "VAT Registration No.",
+        "tax_id_1": "Tax Number 1",  # STCD1
+        "tax_id_2": "Tax Number 2",  # STCD2
+        "deleted": "Central Deletion Flag",  # LOEVM
+        "posting_block": "Central posting block",  # SPERR
+        "purchasing_block": "Central purchasing block",  # SPERM
     },
     "bank": {
         "vendor_id": "Supplier",
@@ -91,6 +102,43 @@ COLUMNS: dict[str, dict[str, str]] = {
         "document_type": "Purchasing Doc. Type",
         "document_date": "Document Date",
         "status": "Status",
+    },
+    "po_release": {
+        "po": "Purchasing Document",  # EBELN
+        "company_code": "Company Code",  # BUKRS
+        "document_type": "Purchasing Doc. Type",  # BSART
+        "vendor_id": "Supplier",  # LIFNR
+        "purchasing_org": "Purch. Organization",  # EKORG
+        "purchasing_group": "Purchasing Group",  # EKGRP
+        "created_by": "Created By",  # ERNAM
+        "created_on": "Created On",  # AEDAT
+        "release_group": "Release group",  # FRGGR
+        "strategy": "Release Strategy",  # FRGSX
+        "indicator": "Release indicator",  # FRGKE
+        "state": "Release State",  # FRGZU
+        "incomplete": "Subject to Release",  # FRGRL
+        "deleted": "Deletion Indicator",  # LOEKZ
+    },
+    "po_plant": {"po": "Purchasing Document", "plant": "Plant"},
+    # The T16 tables are expected with technical field names as headers.
+    "release_strategy": {
+        "release_group": "FRGGR",
+        "strategy": "FRGSX",
+        **{f"code_{n}": f"FRGC{n}" for n in range(1, 9)},
+    },
+    "release_code": {"release_group": "FRGGR", "code": "FRGCO", "workflow": "FRGWF"},
+    "release_text": {
+        "language": "SPRAS",
+        "release_group": "FRGGR",
+        "code": "FRGCO",
+        "text": "FRGCT",
+    },
+    "release_agent": {
+        "release_group": "FRGGR",
+        "code": "FRGCO",
+        "plant": "WERKS",
+        "agent_type": "OTYPE",
+        "agent": "OBJID",
     },
     "po_items": {
         "po": "Purchasing Document",
@@ -135,15 +183,18 @@ COLUMNS: dict[str, dict[str, str]] = {
         "amount": "Amt.in Loc.Cur.",
         "currency": "Currency",
         "material_document": "Material Document",
+        "reference": "Reference",  # XBLNR: the number printed by the supplier
     },
 }
 
 # SAP stores these keys zero-padded; Excel often drops the leading zeros. (table, field) -> width.
 KEY_WIDTH: dict[tuple[str, str], int] = {
-    ("vendor", "vendor_id"): 10,
+    ("vendor", "vendor_id"): 0,  # LFA1 Supplier is kept exactly as in the file (0000100001)
     ("bank", "vendor_id"): 10,
     ("invoice", "vendor_id"): 10,
     ("po_header", "po"): 10,
+    ("po_release", "po"): 10,
+    ("po_plant", "po"): 10,
     ("po_header", "vendor_id"): 10,
     ("po_items", "po"): 10,
     ("po_items", "item"): 5,
@@ -242,6 +293,12 @@ class SAPReader:
         self.config = config or ODataConfig.from_env()
         self._accepted = self.config.ses_accepted_status
         self._history_codes = load_codes_from_env()
+        # FRGKE values that mean "finally released" are SAP configuration, so they are never assumed.
+        self.final_release_indicators = frozenset(
+            v.strip()
+            for v in os.getenv("SAP_FINAL_RELEASE_INDICATORS", "").split(",")
+            if v.strip()
+        )
 
     # ---- vendor master and vendor bank ----------------------------------------------------
     def get_vendor(self, vendor_id: str) -> dict[str, Any] | None:
@@ -255,16 +312,82 @@ class SAPReader:
             "country": r["country"].upper(),
         }
 
+    def get_vendor_master(self, vendor_id: str) -> dict[str, Any] | None:
+        """LFA1 by LIFNR with the fields the PO supplier check needs: NAME1, STCD1/2, LAND1,
+        LOEVM, SPERR, SPERM. Matches with or without leading zeros, since exports differ."""
+        wanted = clean_text(vendor_id).lstrip("0")
+        if not wanted:
+            return None
+        rows = [
+            r for r in self._vendor_rows() if r["vendor_id"].lstrip("0") == wanted
+        ]
+        log.info(
+            "SAP | get_vendor_master | vendor_id=%s | matches=%d", vendor_id, len(rows)
+        )
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "vendor_id": r["vendor_id"],
+            "name": r["name"],
+            "country": r["country"].upper(),
+            "tax_ids": [t for t in (r["tax_id_1"], r["tax_id_2"]) if t],
+            "is_deleted": r["deleted"] != "",
+            "posting_block": r["posting_block"] != "",
+            "purchasing_block": r["purchasing_block"] != "",
+        }
+
+    def _vendor_rows(self) -> list[dict[str, str]]:
+        """Every LFA1 row, through the same table access get_vendor uses."""
+        return self._tables.rows("vendor")
+
     def find_vendor_by_tax_id(self, tax_id: str) -> str | None:
+        """The supplier whose Tax Number 1 or 2 equals tax_id; None unless exactly one matches."""
         wanted = "".join(str(tax_id or "").split())
         if not wanted:
             return None
-        matches = [
+        matches = {
             row["vendor_id"]
-            for row in self._vendor_rows()  # same table access get_vendor uses
-            if "".join(row["tax_id"].split()) == wanted
-        ]
-        return matches[0] if len(matches) == 1 else None
+            for row in self._vendor_rows()
+            if wanted
+            in ("".join(row["tax_id_1"].split()), "".join(row["tax_id_2"].split()))
+        }
+        log.info(
+            "SAP | find_vendor_by_tax_id | matches=%d | vendor_id=%s",
+            len(matches),
+            next(iter(matches)) if len(matches) == 1 else "",
+        )
+        return next(iter(matches)) if len(matches) == 1 else None
+
+    def find_vendors_by_bank(
+        self, *, iban: str = "", account: str = "", bank_key: str = ""
+    ) -> list[str]:
+        """Suppliers holding this bank account: TIBAN -> LFBK for an IBAN, else LFBK BANKN+BANKL."""
+
+        def norm(value: Any) -> str:
+            return "".join(str(value or "").split()).upper()
+
+        keys: set[tuple[str, str, str]] = set()
+        rows: list[dict[str, str]] = []
+        if norm(iban):
+            keys = {
+                (t["bank_country"], t["bank_key"], t["account"])
+                for t in self._tables.rows("iban")
+                if norm(t["iban"]) == norm(iban)
+            }
+        if keys or (norm(account) and norm(bank_key)):
+            for bank in self._tables.rows("bank"):
+                by_iban = (bank["bank_country"], bank["bank_key"], bank["account"]) in keys
+                by_account = (
+                    bool(norm(account) and norm(bank_key))
+                    and norm(bank["account"]).lstrip("0") == norm(account).lstrip("0")
+                    and norm(bank["bank_key"]) == norm(bank_key)
+                )
+                if by_iban or by_account:
+                    rows.append(bank)
+        found = sorted({r["vendor_id"].lstrip("0") for r in rows if r["vendor_id"]})
+        log.info("SAP | find_vendors_by_bank | matches=%d", len(found))
+        return found
 
     def get_vendor_bank_accounts(self, vendor_id: str) -> list[dict[str, Any]]:
         """Bank accounts with the IBAN joined from TIBAN on country, bank key and account."""
@@ -346,6 +469,87 @@ class SAPReader:
             for r in self._tables.rows("ses", po=po)
         ]
 
+    # ---- PO release strategy ------------------------------------------------------------------
+    def get_po_release(self, po_number: str) -> dict[str, Any] | None:
+        """EKKO release fields, the strategy's release codes (T16FS) and, per code, its text
+        (T16FD), workflow rule (T16FC) and users (T16FW). Tables that are not exported are listed
+        in missing_tables; nothing is inferred from them.
+        """
+        po = pad("po_release", "po", po_number)
+        rows = self._tables.rows("po_release", po=po)
+        if not rows:
+            return None
+        release: dict[str, Any] = {
+            **rows[0],
+            "po": po,
+            "levels": [],
+            "strategy_configured": None,  # None: T16FS not available
+            "missing_tables": [],
+        }
+        group, strategy = release["release_group"], release["strategy"]
+        if not (group and strategy):
+            return release
+
+        missing: list[str] = release["missing_tables"]
+
+        def optional(name: str, table: str, **where: str) -> list[dict[str, str]] | None:
+            try:
+                return self._tables.rows(table, **where)
+            except ODataError as exc:
+                if exc.kind != ODataError.NOT_CONFIGURED:
+                    raise
+                if name not in missing:
+                    missing.append(name)
+                    log.info("SAP | get_po_release | table=%s | unavailable=%s", name, exc)
+                return None
+
+        configured = optional(
+            "T16FS", "release_strategy", release_group=group, strategy=strategy
+        )
+        if configured is None:
+            return release
+        release["strategy_configured"] = bool(configured)
+        if not configured:
+            return release
+
+        plants = {r["plant"] for r in optional("EKPO", "po_plant", po=po) or []} - {""}
+        for number in range(1, 9):
+            code = configured[0][f"code_{number}"]
+            if not code:
+                continue
+            key = {"release_group": group, "code": code}
+            texts = optional("T16FD", "release_text", **key) or []
+            texts.sort(key=lambda t: t["language"].upper() not in {"E", "EN"})
+            settings = optional("T16FC", "release_code", **key)
+            level: dict[str, Any] = {
+                "position": number,
+                "code": code,
+                "description": texts[0]["text"] if texts else "",
+                "code_configured": None if settings is None else bool(settings),
+                "workflow": settings[0]["workflow"] if settings else None,
+                "approvers": None,  # None: could not be determined
+            }
+            if level["workflow"] == "1":
+                agents = optional("T16FW", "release_agent", **key)
+                if agents is not None:
+                    level["approvers"] = sorted(
+                        {
+                            a["agent"]
+                            for a in agents
+                            if a["agent"] and (not a["plant"] or a["plant"] in plants)
+                        }
+                    )
+            release["levels"].append(level)
+        log.info(
+            "SAP | get_po_release | po=%s | group=%s | strategy=%s | levels=%d | missing=%s",
+            po,
+            group,
+            strategy,
+            len(release["levels"]),
+            missing,
+        )
+        return release
+
     def get_purchase_order_context(
         self, po_number: str, supplier_id: str | None = None
     ) -> dict[str, Any] | None:
@@ -366,22 +570,45 @@ class SAPReader:
             if line["net_value"] is not None
         ]
         complete = bool(active) and len(values) == len(active)
+        total = sum(values, Decimal("0")) if complete else None
+        amount_basis = "po_service_lines_net_value"
+        if not lines:
+            # No ESLL service lines: the PO value is the net value of its live EKPO items.
+            item_values = [
+                clean_amount(i["net_value"])
+                for i in items
+                if i["deleted"] not in DELETED
+            ]
+            if item_values and all(v is not None for v in item_values):
+                total = sum((Decimal(v) for v in item_values), Decimal("0"))
+                amount_basis = "po_items_net_value"
         live_sheets = [s for s in sheets if not s["is_deleted"]]
         snapshot = json.dumps(
             {"lines": lines, "sheets": sheets}, sort_keys=True, default=str
         )
+        po_supplier = (
+            pad("po_header", "vendor_id", header["vendor_id"]) if header else ""
+        )
+        currency_header = header["currency"] if header else ""
         return {
             "po_number": po,
+            # EKKO LOEKZ: a deleted PO cannot be invoiced.
+            "po_deleted": bool(header) and header["deleted"] in DELETED,
+            "po_deletion_indicator": header["deleted"] if header else "",
+            # EKKO LIFNR and its LFA1 record (None when LIFNR is not in LFA1).
+            "po_supplier_id": po_supplier,
+            "po_supplier": self.get_vendor_master(po_supplier) if po_supplier else None,
             "supplier_id": _single([s["supplier_id"] for s in live_sheets])
-            or (pad("po_header", "vendor_id", header["vendor_id"]) if header else None),
+            or (po_supplier or None),
             "company_code": _single([s["company_code"] for s in live_sheets])
             or (header["company_code"] if header else None),
             "currency": _single(
                 [line["currency"] for line in active]
                 + [s["currency"] for s in live_sheets]
-            ),
-            "total_amount": str(sum(values, Decimal("0"))) if complete else None,
-            "amount_basis": "po_service_lines_net_value",
+            )
+            or (currency_header or None),
+            "total_amount": str(total) if total is not None else None,
+            "amount_basis": amount_basis,
             # Not in the exports used here: left blank so the verifier reports them as missing.
             "department": "",
             "department_description": "",
@@ -479,6 +706,32 @@ class SAPReader:
                 }
             )
         return candidates
+
+    def find_pos_by_history_document(self, document_number: str) -> list[str]:
+        """POs whose EKBE history has this invoice number.
+
+        Matched against BELNR ("Material Document", SAP's document number) and against
+        "Reference" (XBLNR, the number printed by the supplier).
+        """
+        wanted = clean_text(document_number).lstrip("0").casefold()
+        if not wanted:
+            return []
+        found = sorted(
+            {
+                pad("po_history", "po", r["po"])
+                for r in self._tables.rows("po_history")
+                if r["po"]
+                and wanted
+                in (
+                    r["material_document"].lstrip("0").casefold(),
+                    r["reference"].lstrip("0").casefold(),
+                )
+            }
+        )
+        log.info(
+            "SAP | find_pos_by_history_document | document=%s | pos=%s", wanted, found
+        )
+        return found
 
     def get_po_history(self, po_number: str) -> dict[str, Any]:
         """Receipt and invoice history for one PO, classified with config/ekbe_codes.json."""

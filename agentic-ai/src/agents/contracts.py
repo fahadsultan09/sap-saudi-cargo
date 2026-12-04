@@ -16,7 +16,7 @@ DocumentKind = Literal[
     "general_correspondence",
     "other",
 ]
-AgentStatus = Literal["completed", "skipped", "failed"]
+AgentStatus = Literal["completed", "skipped", "failed", "pending"]
 CheckState = Literal["PASS", "FAIL", "UNKNOWN", "NOT_RUN", "NOT_IMPLEMENTED"]
 AgentName = Literal[
     "classifier",

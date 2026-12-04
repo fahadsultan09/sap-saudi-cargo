@@ -41,7 +41,7 @@ SOURCE_KEYS = (
     "po_number",
     "vendor_number",
 )
-BANK_FIELDS = ("bank_name", "iban")
+BANK_FIELDS = ("bank_name", "iban", "bank_account", "bank_key")
 TAX_ID_FIELDS = (
     "supplier_vat_number",
     "company_vat_number",

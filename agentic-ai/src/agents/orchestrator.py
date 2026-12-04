@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -15,10 +16,21 @@ from .progress import progress_snapshot
 from .reconciler import ReconcilerInvestigationAgent
 from .result import AgentResult, Issue
 from .scanner import ScannerExtractionAgent
-from shared.status import Severity, Status
 from .verifier import VerifierMatchingAgent
+from shared.status import Severity, Status
 
 logger = logging.getLogger("sacc_agents")
+
+# A printed PO label in front of the number: "PO", "P.O. No.", "PO#", "Purchase Order:".
+_PO_LABEL = re.compile(
+    r"^(?:p\.?\s*o\.?|purchase\s+order)(?:\s*(?:no\.?|number|#))?\s*[:#\-]?\s*(?=\d)",
+    re.IGNORECASE,
+)
+
+
+def bare_po_number(value: Any) -> str:
+    """The PO number without a printed label in front of it."""
+    return _PO_LABEL.sub("", str(value or "").strip()).strip()
 
 
 _TRACE_STATUS: dict[Status, str] = {
@@ -38,6 +50,55 @@ def _reasons_text(codes: list[str]) -> str:
     return ("; " if any(has(code) for code in codes) else ", ").join(texts)
 
 
+def _step_view(step: Any) -> dict[str, Any]:
+    """One step as the API and the screen show it."""
+    return {
+        "code": step.code,
+        "label": step.label,
+        "status": step.status.value,
+        "outcome": str(step.outcome),  # a plain string on a replayed step
+        "reason": step.reason,
+        "detail": dict(step.detail),
+    }
+
+
+_COMPARISON_STATUS = {"MATCH": "SUCCESS", "MISMATCH": "FAILED", "NOT_FOUND": "FAILED"}
+
+
+def _comparison_steps(comparisons: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """SOURCE_CHECK rows as steps. Anything that was not compared is SKIPPED."""
+    return [
+        {
+            "code": str(row.get("check", "")).upper(),
+            "label": row.get("label", ""),
+            "status": _COMPARISON_STATUS.get(row.get("result"), "SKIPPED"),
+            "outcome": row.get("result"),
+            "reason": row.get("message", ""),
+            "detail": {
+                "invoice": row.get("invoice"),
+                "sap": row.get("sap"),
+                "sap_table": row.get("sap_table"),
+            },
+        }
+        for row in comparisons
+    ]
+
+
+def _finding_steps(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """RECONCILER findings as steps: a person has to look at each one."""
+    return [
+        {
+            "code": finding.get("code", ""),
+            "label": finding.get("label", ""),
+            "status": "FAILED" if finding.get("outcome") == "FAIL" else "WAITING",
+            "outcome": finding.get("outcome"),
+            "reason": finding.get("reason", ""),
+            "detail": {"source": finding.get("source")},
+        }
+        for finding in findings
+    ]
+
+
 def _trace(result: AgentResult) -> AgentTrace:
     """Convert a uniform AgentResult into an AgentTrace."""
     return AgentTrace(
@@ -47,15 +108,84 @@ def _trace(result: AgentResult) -> AgentTrace:
         summary=result.reason,
         details={
             "steps": [
-                {
-                    "code": step.code,
-                    "status": step.status.value,
-                    "reason": step.reason,
-                }
-                for step in result.steps
+                _step_view(step) for step in result.steps
             ]
         },
     )
+
+
+# The steps each later agent will run, listed as PENDING while the case waits for first approval.
+_PO_STEPS = (
+    ("PO_LOOKUP", "PO lookup"),
+    ("PO_REQUEST", "PO request"),
+    ("PO_SUPPLIER", "PO supplier"),
+    ("PO_HEADER", "PO details"),
+    ("PO_RELEASE", "PO release"),
+    ("LINE_MATCHING", "G/L & matching"),
+    ("SES_LOOKUP", "SES lookup"),
+    ("SES_REQUEST", "SES request"),
+)
+_NO_PO_STEPS = (
+    ("PO_LOOKUP", "PO lookup"),
+    ("PO_REQUEST", "PO request"),
+    ("PO_HISTORY", "PO history"),
+    ("SUPPLIER_ID", "Supplier identification"),
+    ("PO_SUPPLIER", "PO supplier"),
+    ("PO_HEADER", "PO details"),
+    ("LINE_MATCHING", "G/L & matching"),
+    ("SES_LOOKUP", "SES lookup"),
+    ("SES_REQUEST", "SES request"),
+    ("CANDIDATE_SEARCH", "Candidate search"),
+    ("NON_PO_ELIGIBILITY", "Non-PO eligibility"),
+)
+_SOURCE_STEPS = (
+    ("PURCHASE_ORDER", "Purchase Order"),
+    ("SUPPLIER", "Supplier"),
+    ("SUPPLIER_STATUS", "Supplier Status"),
+    ("BANK", "Bank account"),
+    ("COMPANY_CODE", "Company Code"),
+    ("CURRENCY", "Currency"),
+    ("AMOUNT", "Net Amount"),
+    ("INVOICE_DATE", "Invoice Date"),
+)
+_RECONCILER_STEPS = (("INVESTIGATION", "Investigation"),)
+
+
+def _pending_traces(has_po: bool) -> list[AgentTrace]:
+    """The agents that have not run yet, with default values: nothing here is a result."""
+    reason = say("AGENT_PENDING_STEP", "Not run yet: waiting for first approval.")
+    agents = (
+        (
+            "VERIFIER",
+            _PO_STEPS if has_po else _NO_PO_STEPS,
+            {"reason_codes": [], "missing_evidence": [], "checks": {}},
+        ),
+        ("SOURCE_CHECK", _SOURCE_STEPS, {"verdict": "PENDING", "discrepancies": 0}),
+        ("RECONCILER", _RECONCILER_STEPS, {"finding_count": 0, "follow_up_actions": []}),
+    )
+    return [
+        AgentTrace(
+            agent=agent,
+            status="pending",
+            duration_ms=0,
+            summary=say("AGENT_PENDING", "Pending: starts after the first approval."),
+            details={
+                **defaults,
+                "steps": [
+                    {
+                        "code": code,
+                        "label": label,
+                        "status": "PENDING",
+                        "outcome": None,
+                        "reason": reason,
+                        "detail": {},
+                    }
+                    for code, label in steps
+                ],
+            },
+        )
+        for agent, steps, defaults in agents
+    ]
 
 
 def _held_issues(result: AgentResult) -> list[Issue]:
@@ -67,6 +197,34 @@ def _held_issues(result: AgentResult) -> list[Issue]:
         for issue in step.issues
         if issue.severity in _HOLDING
     ]
+
+
+_SCANNER_CHECK_CODES = {
+    "VENDOR_VALIDATION": "vendor",
+    "DUPLICATE_CHECK": "duplicate",
+    "BANK_VALIDATION": "bank",
+    "ZATCA": "zatca",
+}
+
+_OUTCOME_TO_CHECK = {
+    "PASSED": "passed",
+    "CLEAR": "passed",
+    "FAILED": "failed",
+    "POSSIBLE_DUPLICATE": "waiting",
+    "NOT_CHECKED": "not_checked",
+    "NOT_APPLICABLE": "not_applicable",
+}
+
+
+def _scanner_checks(result: AgentResult) -> dict[str, str]:
+    """Scanner business checks, keyed the way the workflow reads validation['checks']."""
+    checks: dict[str, str] = {}
+    for step in result.steps:
+        name = _SCANNER_CHECK_CODES.get(step.code)
+        if name:
+            value = getattr(step.outcome, "value", step.outcome)
+            checks[name] = _OUTCOME_TO_CHECK.get(value, "not_checked")
+    return checks
 
 
 class APAgentOrchestrator:
@@ -155,43 +313,61 @@ class APAgentOrchestrator:
             file_name,
         )
 
+        # A failed CLASSIFIER does not stop the flow. The document came in through the invoice upload,
+        # so it continues as an invoice and the case is held for review with CLASSIFIER_FAILED.
+        flow_holds: list[str] = []
+        started = time.perf_counter()
+        classifier_result: AgentResult | None = None
         try:
             classifier_result = self.classifier.run(
                 file_path,
                 file_name,
+            )
+            logger.warning(
+                "ORCH SUCCESS agent=CLASSIFIER file=%s status=%s duration_ms=%s",
+                file_name,
+                classifier_result.status.value,
+                classifier_result.duration_ms,
+            )
+            record(_trace(classifier_result))
+            classifier_failure = (
+                classifier_result.reason
+                if classifier_result.status is Status.FAILED
+                else None
             )
         except Exception as exc:
             logger.exception(
                 "ORCH FAILED agent=CLASSIFIER file=%s",
                 file_name,
             )
-            raise RuntimeError(
-                say(
-                    "CLASSIFIER_RUN_ABORTED",
-                    "CLASSIFIER classification failed: {error_type}",
-                    error_type=type(exc).__name__,
-                )
-            ) from exc
-
-        logger.warning(
-            "ORCH SUCCESS agent=CLASSIFIER file=%s status=%s duration_ms=%s",
-            file_name,
-            classifier_result.status.value,
-            classifier_result.duration_ms,
-        )
-
-        record(_trace(classifier_result))
-
-        if classifier_result.status is Status.FAILED:
-            raise RuntimeError(
-                say(
-                    "CLASSIFIER_RUN_ABORTED",
-                    "CLASSIFIER classification failed: {error_type}",
-                    error_type=classifier_result.reason,
+            classifier_failure = type(exc).__name__
+            record(
+                AgentTrace(
+                    agent="CLASSIFIER",
+                    status="failed",
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    summary=say(
+                        "CLASSIFIER_FAILED_CONTINUE",
+                        "Classification failed ({error_type}); continuing as an invoice.",
+                        error_type=classifier_failure,
+                    ),
                 )
             )
 
-        classification = classifier_result.data
+        if classifier_failure is None and classifier_result is not None:
+            classification = dict(classifier_result.data)
+        else:
+            logger.warning(
+                "ORCH CONTINUE agent=CLASSIFIER file=%s reason=%s assumed_document_type=invoice",
+                file_name,
+                classifier_failure,
+            )
+            classification = {
+                "document_type": "invoice",
+                "classification_failed": True,
+                "classification_error": classifier_failure,
+            }
+            flow_holds.append("CLASSIFIER_FAILED")
 
         # ---------------------------------------------------------
         # SCANNER
@@ -203,30 +379,34 @@ class APAgentOrchestrator:
             file_name,
         )
 
+        started = time.perf_counter()
         try:
             scanner_result = self.scanner.run(
                 file_path,
                 classification,
             )
+            logger.warning(
+                "ORCH SUCCESS agent=SCANNER file=%s status=%s duration_ms=%s",
+                file_name,
+                scanner_result.status.value,
+                scanner_result.duration_ms,
+            )
         except Exception as exc:
+            # The SCANNER does not stop the flow either: record it as failed and continue empty.
             logger.exception(
                 "ORCH FAILED agent=SCANNER file=%s",
                 file_name,
             )
-            raise RuntimeError(
-                say(
-                    "SCANNER_RUN_ABORTED",
-                    "SCANNER extraction failed: {error_type}",
+            scanner_result = AgentResult(
+                agent="SCANNER",
+                status=Status.FAILED,
+                reason=say(
+                    "SCANNER_FAILED_CONTINUE",
+                    "Extraction failed ({error_type}); the later checks were not run.",
                     error_type=type(exc).__name__,
-                )
-            ) from exc
-
-        logger.warning(
-            "ORCH SUCCESS agent=SCANNER file=%s status=%s duration_ms=%s",
-            file_name,
-            scanner_result.status.value,
-            scanner_result.duration_ms,
-        )
+                ),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
 
         record(_trace(scanner_result))
 
@@ -235,6 +415,23 @@ class APAgentOrchestrator:
         converted = scanner_result.data.get("converted") or {}
         raw_job = scanner_result.data.get("raw_job") or {}
 
+        # Extraction completed when the EXTRACTION step succeeded. A SCANNER that FAILED on a
+        # business check (vendor, bank) still extracted, so only this decides whether VERIFIER runs.
+        extracted = any(
+            step.code == "EXTRACTION" and step.status is Status.SUCCESS
+            for step in scanner_result.steps
+        )
+        not_invoice = any(
+            step.code == "EXTRACTION" and step.status is Status.SKIPPED
+            for step in scanner_result.steps
+        )
+        if not extracted and not not_invoice:
+            flow_holds.append("SCANNER_EXTRACTION_FAILED")
+            logger.warning(
+                "ORCH CONTINUE agent=SCANNER file=%s reason=extraction_not_completed",
+                file_name,
+            )
+
         # ---------------------------------------------------------
         # VALIDATION
         # Scanner findings are the source of finance validation.
@@ -242,7 +439,7 @@ class APAgentOrchestrator:
 
         held = _held_issues(scanner_result)
 
-        blocking: list[str] = [issue.code for issue in held]
+        blocking: list[str] = [issue.code for issue in held] + flow_holds
 
         validation = {
             "blocking": blocking,
@@ -262,6 +459,9 @@ class APAgentOrchestrator:
             "agent_flow_duration_ms": int((time.perf_counter() - overall_start) * 1000),
             "agents": {},
         }
+
+        # Scanner business checks (vendor, duplicate, bank, ZATCA) feed the same checks map.
+        validation["checks"].update(_scanner_checks(scanner_result))
 
         # ---------------------------------------------------------
         # EXTENDED CONTEXT
@@ -286,20 +486,97 @@ class APAgentOrchestrator:
                 invoice_fields.get("purchase_order_number") or ""
             )
 
+        # The extractor can keep the printed label ("PO 4500001234"); SAP keys are the bare EBELN.
+        raw_po = str(invoice_fields.get("po_number") or "").strip()
+        po_number = bare_po_number(raw_po)
+        if po_number != raw_po:
+            logger.info(
+                "ORCH | stage=FIELDS | event=po_number_normalized | raw=%s | po_number=%s",
+                raw_po,
+                po_number,
+            )
+        invoice_fields["po_number"] = po_number
+
         if not invoice_fields.get("total_amount"):
             invoice_fields["total_amount"] = invoice_fields.get("gross_amount") or ""
 
         if not invoice_fields.get("line_items"):
             invoice_fields["line_items"] = converted.get("line_items") or []
 
+        # The VERIFIER compares the invoice tax ID with LFA1 STCD1/STCD2 of the PO supplier.
+        if not invoice_fields.get("supplier_tax_id"):
+            invoice_fields["supplier_tax_id"] = (
+                (converted.get("tax_ids") or {}).get("supplier_vat_number") or ""
+            )
+
+        # Bank details identify the supplier of an invoice without a PO.
+        for key in ("iban", "bank_account", "bank_key"):
+            if not invoice_fields.get(key):
+                invoice_fields[key] = (converted.get("bank_details") or {}).get(key) or ""
+
         document_type = classification.get("document_type")
         sap_observation = context.get("sap_observation")
+
+        # ---------------------------------------------------------
+        # FIRST APPROVAL GATE: stop after the SCANNER. AP Core resumes with the VERIFIER once an
+        # approver approves. With nothing extracted there is nothing to approve, so the run
+        # continues and shows the failure.
+        # ---------------------------------------------------------
+        if (
+            context.get("stop_after_scanner")
+            and extracted
+            and document_type in {"invoice", "credit_note"}
+        ):
+            validation["awaiting_first_approval"] = True
+            for entry in _pending_traces(bool(po_number)):
+                record(entry)
+            # AP Core stores this copy, so it must include the pending agents.
+            validation["agent_trace"] = [entry.model_dump() for entry in trace]
+            logger.warning(
+                "ORCH WAIT stage=FIRST_APPROVAL file=%s next=VERIFIER", file_name
+            )
+            return AgentWorkflowResult(
+                classification=classification,
+                extraction=extraction,
+                triage=triage,
+                agent_trace=trace,
+                validation=validation,
+                matching=matching,
+                investigation=investigation,
+                reconciliation=reconciliation,
+            )
 
         # ---------------------------------------------------------
         # VERIFIER
         # ---------------------------------------------------------
 
-        if run_extended and (
+        if run_extended and not extracted and "invoice_fields" not in context:
+            # Nothing was extracted, so there is no PO or supplier to look up. Show it as skipped
+            # rather than "no PO on the invoice", which would be wrong.
+            logger.warning(
+                "ORCH SKIPPED agent=VERIFIER file=%s reason=extraction_not_completed",
+                file_name,
+            )
+            record(
+                AgentTrace(
+                    agent="VERIFIER",
+                    status="skipped",
+                    duration_ms=0,
+                    summary=say(
+                        "VERIFIER_SKIPPED_NO_EXTRACTION",
+                        "Not run: extraction did not complete.",
+                    ),
+                )
+            )
+            matching = {
+                "agent": "VERIFIER",
+                "status": "SKIPPED",
+                "result": "UNKNOWN",
+                "match_status": "UNKNOWN",
+                "reason_codes": ["EXTRACTION_NOT_COMPLETED"],
+            }
+
+        elif run_extended and (
             document_type in {"invoice", "credit_note"} or "invoice_fields" in context
         ):
             logger.warning(
@@ -310,10 +587,14 @@ class APAgentOrchestrator:
             started = time.perf_counter()
 
             try:
-                matching = self.verifier.run(
+                verified = self.verifier.run(
                     invoice_fields,
                     sap_observation,
-                ).data
+                )
+                matching = {
+                    **verified.data,
+                    "steps": [_step_view(step) for step in verified.steps],
+                }
 
                 duration_ms = int((time.perf_counter() - started) * 1000)
 
@@ -348,6 +629,24 @@ class APAgentOrchestrator:
                 )
 
                 validation["checks"]["po"] = matching.get("result", "UNKNOWN")
+
+                # PO supplier (EKKO LIFNR -> LFA1) against the invoice; not checked shows SKIPPED.
+                supplier_status = (
+                    matching.get("checks", {}).get("supplier", {}).get("status")
+                )
+                if supplier_status:
+                    validation["checks"]["po_supplier"] = (
+                        "SKIPPED" if supplier_status == "NOT_RUN" else supplier_status
+                    )
+
+                # PO release strategy. An unconfirmed release holds the case; the flow continues.
+                release = matching.get("checks", {}).get("release", {})
+                if release.get("status"):
+                    validation["checks"]["po_release"] = (
+                        "SKIPPED" if release["status"] == "NOT_RUN" else release["status"]
+                    )
+                    if release.get("details", {}).get("hold"):
+                        validation["blocking"].append("PO_RELEASE_NOT_CONFIRMED")
 
                 for name in ("lines", "ses"):
                     status = matching.get("checks", {}).get(name, {}).get("status")
@@ -450,6 +749,9 @@ class APAgentOrchestrator:
                             "discrepancies": len(
                                 source_verdict.get("discrepancies", [])
                             ),
+                            "steps": _comparison_steps(
+                                source_verdict.get("comparisons", [])
+                            ),
                         },
                     )
                 )
@@ -479,14 +781,12 @@ class APAgentOrchestrator:
                     None,
                 )
 
-                validation["checks"]["vendor"] = (
-                    {
-                        "MATCH": "PASS",
-                        "MISMATCH": "FAIL",
-                    }.get(supplier.get("result"), "UNKNOWN")
-                    if supplier
-                    else "UNKNOWN"
-                )
+                # Only overwrite the scanner's vendor result when SOURCE_CHECK compared a supplier.
+                if supplier:
+                    validation["checks"]["vendor"] = {
+                        "MATCH": "passed",
+                        "MISMATCH": "failed",
+                    }.get(supplier.get("result"), "unknown")
 
             except Exception as exc:
                 logger.exception(
@@ -616,7 +916,11 @@ class APAgentOrchestrator:
                             status=investigation.get("status"),
                         ),
                         details={
-                            "finding_count": len(investigation.get("findings", []))
+                            "finding_count": len(investigation.get("findings", [])),
+                            "steps": _finding_steps(investigation.get("findings", [])),
+                            "follow_up_actions": investigation.get(
+                                "follow_up_actions", []
+                            ),
                         },
                     )
                 )

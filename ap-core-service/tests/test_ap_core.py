@@ -191,7 +191,10 @@ def test_progress_is_saved_only_while_processing(tmp_path, monkeypatch):
         client.post("/internal/v1/work-items/lease",json={"worker_id":"worker-1"})
         assert client.post(f"/internal/v1/cases/{case}/progress",json=progress).json()["accepted"] is True
         saved=client.get(f"/api/v1/cases/{case}").json()
-        assert saved["status"]=="PROCESSING" and saved["validation"]["agent_trace"]==progress["agent_trace"]
+        trace=saved["validation"]["agent_trace"]
+        assert saved["status"]=="PROCESSING" and trace[0]==progress["agent_trace"][0]
+        # Every agent is listed from the start; those without a result are pending.
+        assert [(a["agent"],a["status"]) for a in trace[1:]]==[(name,"pending") for name in ("SCANNER","VERIFIER","SOURCE_CHECK","RECONCILER")]
 
 
 def test_processor_review_is_audited_and_cannot_approve(tmp_path, monkeypatch):

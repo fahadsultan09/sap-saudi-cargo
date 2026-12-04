@@ -11,10 +11,10 @@ from openpyxl import load_workbook
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "sap_excel"
 
 FILES = {
-    "ekko": "EKKO-PO HEADER.xlsx",
-    "ekpo": "EKPO- PO LINE ITEM.xlsx",
-    "ekbe": "EKBE - PO HISTORY.xlsx",
-    "lfa1": "LFA1 - SUPPLIER MASTER DATA.xlsx",
+    "ekko": "EKKO - PO Header.xlsx",
+    "ekpo": "EKPO - PO Line Item.xlsx",
+    "ekbe": "EKBE - PO History.xlsx",
+    "lfa1": "LFA1 - Supplier Master Data.xlsx",
 }
 
 
@@ -199,7 +199,7 @@ class ExcelSAPReadOnlyReader:
                 "Plant",
                 "Order Quantity",
                 "Net Order Price",
-                "Price unit",
+                "Price Unit",
                 "Net Order Value",
                 "Goods Receipt",
                 "Invoice Receipt",
@@ -243,7 +243,7 @@ class ExcelSAPReadOnlyReader:
                     "plant": _text(row["Plant"]),
                     "order_quantity": _text(row["Order Quantity"]),
                     "net_order_price": _text(row["Net Order Price"]),
-                    "price_unit": _text(row["Price unit"]),
+                    "price_unit": _text(row["Price Unit"]),
                     "net_order_value": _text(row["Net Order Value"]),
                     "deletion_indicator": deletion,
                     "is_active": active,
@@ -446,7 +446,7 @@ class ExcelSAPReadOnlyReader:
                 "Plant",
                 "Order Quantity",
                 "Net Order Price",
-                "Price unit",
+                "Price Unit",
                 "Net Order Value",
                 "Goods Receipt",
                 "Invoice Receipt",
@@ -483,7 +483,7 @@ class ExcelSAPReadOnlyReader:
                     "plant": _text(row["Plant"]),
                     "order_quantity": _text(row["Order Quantity"]),
                     "net_order_price": _text(row["Net Order Price"]),
-                    "price_unit": _text(row["Price unit"]),
+                    "price_unit": _text(row["Price Unit"]),
                     "net_order_value": _text(row["Net Order Value"]),
                     "deletion_indicator": deleted,
                     "is_active": is_active,

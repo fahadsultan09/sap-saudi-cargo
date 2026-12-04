@@ -8,14 +8,14 @@ from openpyxl import load_workbook
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "sap_excel"
 
 FILES = {
-    "banks": "BNKA - Bank master record.xlsx",
+    "banks": "BNKA - Bank Master Record.xlsx",
     "cost_centers": "CSKS - Cost Center Master Record.xlsx",
     "cost_center_texts": "CSKT - Cost Center Texts.xlsx",
-    "po_assignments": "EKKN - PO account assignment.xlsx",
+    "po_assignments": "EKKN - PO Account Assignment.xlsx",
     "service_lines": "ESLL - Lines of Service Package.xlsx",
     "service_entries": "ESSR - Service Entry Sheet Header Data.xlsx",
-    "vendor_banks": "LFBK - Vendor Master (Bank Details).xlsx",
-    "gl_accounts": "SKA1 - GL Account Master Data (Chart of Accounts).xlsx",
+    "vendor_banks": "LFBK - Vendor Master Bank Details.xlsx",
+    "gl_accounts": "SKA1 - GL Account Master Chart of Accounts.xlsx",
     "gl_texts": "SKAT - GL Account Master Description.xlsx",
 }
 

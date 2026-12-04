@@ -24,6 +24,8 @@ EXTRA_HEADER_FIELDS = (
     "company_vat_number",
     "bank_name",
     "iban",
+    "bank_account",
+    "bank_key",
     "tax_rate",
     "discount_amount",
     "shipping_amount",

@@ -75,7 +75,9 @@ export function buildPipeline(caseRow) {
   const runningAgent = inferRunningAgent(byAgent, processing);
 
   return PROCESS_STEPS.map((def) => {
-    const oTrace = def.agent ? byAgent[def.agent] : null;
+    const known = def.agent ? byAgent[def.agent] : null;
+    // A pending entry is only a default: while processing, the running animation decides.
+    const oTrace = processing && known?.status === "pending" ? null : known;
     const actions = AGENT_ACTIONS[def.key] || [def.plain];
     let state = "pending";
     let description = def.plain;

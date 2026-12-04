@@ -3,27 +3,36 @@ import { humanizeCode } from "../../constants/statuses";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { Link } from "react-router-dom";
 
+const READING_STATUSES = new Set(["RECEIVED", "PROCESSING"]);
+
+
 export function caseToRow(item) {
   const id = item.case_id || item.id;
+  const reading = READING_STATUSES.has(item.status);
+  const failed = item.status === "PROCESSING_ERROR";
+  // While the agents run, show "Reading…". After a failure, show a dash. Otherwise the field is missing from the invoice.
+  const missing = reading ? "Reading…" : failed ? "—" : "Not on invoice";
+  const hasAmount = item.total_amount != null && item.total_amount !== "";
+
   return {
     id,
-    invoiceNo: item.invoice_number || item.title || `#${String(id).slice(0, 6)}`,
-    vendor: item.supplier_name || item.vendor_name || "—",
-    amount:
-      item.total_amount != null && item.total_amount !== ""
-        ? `${item.currency || ""} ${Number(item.total_amount).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`.trim()
-        : "—",
+    invoiceNo: item.invoice_number || item.file_name || `#${String(id).slice(0, 6)}`,
+    vendor: item.supplier_name || missing,
+    amount: hasAmount
+      ? `${item.currency || ""} ${Number(item.total_amount).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`.trim()
+      : missing,
     po: item.po_number || "—",
     source: item.source ? humanizeCode(item.source) : item.file_name ? "Upload" : "Mailbox",
     station: item.company_code || "—",
-    reason: item.review_reason || "—",
+    reason:
+      item.review_reason ||
+      (item.status === "RECEIVED" ? "Queued" : reading ? "Reading invoice" : "—"),
     status: item.status,
   };
 }
-
 export const caseBase = {
   endpoint: "/api/v1/cases",
   pageSize: 25,

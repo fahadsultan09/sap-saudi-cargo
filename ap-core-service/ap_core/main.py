@@ -3,6 +3,8 @@ import hashlib, hmac, os, uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Literal, NamedTuple
+import logging
+import sqlite3
 
 from fastapi import (
     Depends,
@@ -18,7 +20,14 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, JSONResponse
 
-from .config import APP_ENV, DB_PATH, LEASE_SECONDS, MAX_WORK_ATTEMPTS, SERVICE_API_KEY
+from .config import (
+    APP_ENV,
+    DB_PATH,
+    FIRST_APPROVER,
+    LEASE_SECONDS,
+    MAX_WORK_ATTEMPTS,
+    SERVICE_API_KEY,
+)
 from .db import connect, dumps, init_db, loads, now, transaction
 from .messages import say
 from .review_checks import review_exceptions
@@ -34,6 +43,13 @@ from .schemas import (
     TransitionRequest,
     WorkCompletion,
 )
+
+logger = logging.getLogger("ap_core.upload")
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MULTIPART_OVERHEAD_BYTES = 1024 * 1024  # boundaries and form fields around the file
+ALLOWED_SOURCES = frozenset({"frontend", "dms"})  # confirm the full list of sources
+
 
 app = FastAPI(
     title="AP Automation · AP Core",
@@ -109,10 +125,103 @@ def event(
     )
 
 
+# Every case response lists every agent of the flow, with the steps it runs, even before it runs.
+AGENT_STEPS: dict[str, tuple[str, ...]] = {
+    "CLASSIFIER": ("CLASSIFY:Classify",),
+    "SCANNER": (
+        "EXTRACTION:Extraction",
+        "DOCUMENT_RECHECK:Document re-check",
+        "HEADER_FIELDS:Header fields",
+        "LINE_ITEMS:Line items",
+        "NET_AMOUNT:Net amount",
+        "GROSS_AMOUNT:Gross amount",
+        "VENDOR_VALIDATION:Vendor validation",
+        "DUPLICATE_CHECK:Duplicate check",
+        "BANK_VALIDATION:Bank validation",
+        "ZATCA:ZATCA compliance",
+    ),
+    "VERIFIER": (
+        "PO_LOOKUP:PO lookup",
+        "PO_REQUEST:PO request",
+        "PO_SUPPLIER:PO supplier",
+        "PO_HEADER:PO details",
+        "PO_RELEASE:PO release",
+        "LINE_MATCHING:G/L & matching",
+        "SES_LOOKUP:SES lookup",
+        "SES_REQUEST:SES request",
+    ),
+    "SOURCE_CHECK": (
+        "PURCHASE_ORDER:Purchase Order",
+        "SUPPLIER:Supplier",
+        "SUPPLIER_STATUS:Supplier Status",
+        "BANK:Bank account",
+        "COMPANY_CODE:Company Code",
+        "CURRENCY:Currency",
+        "AMOUNT:Net Amount",
+        "INVOICE_DATE:Invoice Date",
+    ),
+    "RECONCILER": ("INVESTIGATION:Investigation",),
+}
+
+
+def all_agents(trace: list[dict[str, Any]], waiting: bool) -> list[dict[str, Any]]:
+    """The agent trace with every agent present, in flow order. Display only: nothing is stored.
+
+    An agent without a result is "pending" while it can still run, otherwise "skipped".
+    """
+    status = "pending" if waiting else "skipped"
+    summary = (
+        say("CORE_AGENT_PENDING", "Pending: not run yet.")
+        if waiting
+        else say("CORE_AGENT_NOT_RUN", "Not run.")
+    )
+    ran = {entry.get("agent"): entry for entry in trace}
+    result = []
+    for agent, steps in AGENT_STEPS.items():
+        entry = ran.pop(agent, None)
+        if entry and (waiting or entry.get("status") != "pending"):
+            result.append(entry)
+            continue
+        listed = [
+            (item["code"], item["label"])
+            for item in ((entry or {}).get("details") or {}).get("steps", [])
+        ] or [tuple(step.split(":", 1)) for step in steps]
+        result.append(
+            {
+                "agent": agent,
+                "status": status,
+                "duration_ms": 0,
+                "summary": summary,
+                "skip_reason": None,
+                "details": {
+                    "placeholder": True,
+                    "steps": [
+                        {
+                            "code": code,
+                            "label": label,
+                            "status": status.upper(),
+                            "outcome": None,
+                            "reason": summary,
+                            "detail": {},
+                        }
+                        for code, label in listed
+                    ],
+                },
+            }
+        )
+    return result + list(ran.values())
+
+
 def case_dict(row) -> dict[str, Any]:
     d = dict(row)
     d["fields"] = loads(d.pop("fields_json", "{}"), {})
     d["validation"] = loads(d.pop("validation_json", "{}"), {})
+    d["validation"]["agent_trace"] = all_agents(
+        d["validation"].get("agent_trace") or [],
+        d["status"] in {"RECEIVED", "PROCESSING"}
+        or (d["validation"].get("first_approval") or {}).get("status") == "PENDING"
+        and d["status"] == "PENDING_APPROVAL",
+    )
     # Provisional extraction is a read model only. It cannot change business state or routing fields.
     if d["status"] in {"RECEIVED", "PROCESSING"}:
         live = d["validation"].get("live_fields", {})
@@ -172,7 +281,9 @@ DOCUMENT_TYPE_SQL = (
 
 CASE_FILTERS: dict[str, CaseFilter] = {
     "status": CaseFilter("status", "in", None, str.upper),
-    "document_type": CaseFilter(DOCUMENT_TYPE_SQL, "in", DEFAULT_DOCUMENT_TYPE, str.lower),
+    "document_type": CaseFilter(
+        DOCUMENT_TYPE_SQL, "in", DEFAULT_DOCUMENT_TYPE, str.lower
+    ),
     "po_number": CaseFilter("po_number", "ci", None, str.casefold),
     "supplier_id": CaseFilter("supplier_id", "ci", None, str.casefold),
     "invoice_number": CaseFilter("invoice_number", "ci", None, str.casefold),
@@ -200,7 +311,12 @@ def _like_escape(value: str) -> str:
 
 def build_case_filters(params) -> tuple[str, list[Any]]:
     """Query string -> ("WHERE a AND b", [args]). Returns ("", []) when nothing is filtered."""
-    unknown = set(params.keys()) - set(CASE_FILTERS) - PAGING_PARAMS - {SEARCH_PARAM, STATE_PARAM}
+    unknown = (
+        set(params.keys())
+        - set(CASE_FILTERS)
+        - PAGING_PARAMS
+        - {SEARCH_PARAM, STATE_PARAM}
+    )
     if unknown:
         # A typo such as ?documnt_type=... would otherwise quietly return every case.
         raise HTTPException(400, f"Unknown filter: {', '.join(sorted(unknown))}")
@@ -242,7 +358,9 @@ def build_case_filters(params) -> tuple[str, list[Any]]:
 
     q = (params.get(SEARCH_PARAM) or "").strip()
     if q:
-        any_col = " OR ".join(f"lower(coalesce({col},'')) LIKE ? ESCAPE '\\'" for col in SEARCH_COLUMNS)
+        any_col = " OR ".join(
+            f"lower(coalesce({col},'')) LIKE ? ESCAPE '\\'" for col in SEARCH_COLUMNS
+        )
         clauses.append(f"({any_col})")
         args.extend([f"%{_like_escape(q.casefold())}%"] * len(SEARCH_COLUMNS))
 
@@ -313,7 +431,9 @@ def case_stats(request: Request):
         "processing": sum(by_status.get(s, 0) for s in processing_statuses),
         "cleared": sum(by_status.get(s, 0) for s in cleared_statuses),
         "rejected": by_status.get("REJECTED", 0),
-        "avg_confidence": float(agg["avg_confidence"]) if agg["avg_confidence"] is not None else None,
+        "avg_confidence": (
+            float(agg["avg_confidence"]) if agg["avg_confidence"] is not None else None
+        ),
         "distinct_suppliers": agg["distinct_suppliers"] or 0,
         "distinct_company_codes": agg["distinct_company_codes"] or 0,
         "blockers": {
@@ -348,7 +468,10 @@ def search_cases(
         total = c.execute(f"SELECT COUNT(*) n FROM cases {where}", args).fetchone()["n"]
 
     return {
-        "items": [{"case_id": r["id"], **{k: r[k] for k in r.keys() if k != "id"}} for r in rows],
+        "items": [
+            {"case_id": r["id"], **{k: r[k] for k in r.keys() if k != "id"}}
+            for r in rows
+        ],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -371,7 +494,8 @@ def list_cases(
     offset: int = Query(default=0, ge=0),
 ):
     """List cases, newest first. Any filter in CASE_FILTERS can be sent as a query param,
-    for example ?document_type=credit_note or ?status=NEEDS_REVIEW,RETURNED. No filter returns everything."""
+    for example ?document_type=credit_note or ?status=NEEDS_REVIEW,RETURNED. No filter returns everything.
+    """
     where, args = build_case_filters(request.query_params)
 
     with connect() as c:
@@ -390,137 +514,152 @@ def list_cases(
 
 
 @app.post("/api/v1/cases/upload", dependencies=[Depends(service_auth)])
-async def upload_invoice(
+def upload_invoice(
+    request: Request,
     file: UploadFile = File(...),
     source: str = Form(default="frontend"),
     correlation_id: str | None = Form(default=None),
     actor: Actor = require_roles(*PROCESSOR_ROLES),
 ):
-    """Store a PDF invoice and register its case and processing work item."""
-    created_by = actor.user_id
+    """Store a PDF invoice and register its case and processing work item.
+
+    An identical file (same SHA-256) returns the existing case. The UNIQUE index on cases.sha256
+    keeps this true when two identical uploads arrive at the same time.
+    """
+    source = (source or "").strip().lower()
+    if source not in ALLOWED_SOURCES:
+        raise HTTPException(
+            422, f"source must be one of: {', '.join(sorted(ALLOWED_SOURCES))}"
+        )
     filename = os.path.basename((file.filename or "invoice.pdf").replace("\\", "/"))
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=415, detail="Only PDF invoices are supported")
+    declared = request.headers.get("content-length", "")
+    if (
+        declared.isdigit()
+        and int(declared) > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
+    ):
+        raise HTTPException(
+            status_code=413, detail="PDF exceeds the 25 MiB upload limit"
+        )
 
+    created_by = actor.user_id
     storage_root = DB_PATH.parent / "documents"
     storage_root.mkdir(parents=True, exist_ok=True)
     document_id = str(uuid.uuid4())
     temp_path = storage_root / f".{document_id}.upload"
+    final_path = storage_root / f"{document_id}.pdf"
+    storage_key = final_path.name
     digest = hashlib.sha256()
+    head = bytearray()
     size = 0
-    max_bytes = 25 * 1024 * 1024
-    prefix = b""
-    final_path = None
+    moved = False
 
     try:
         with temp_path.open("wb") as out:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                if not prefix:
-                    prefix = chunk[:5]
+            while chunk := file.file.read(1024 * 1024):
                 size += len(chunk)
-                if size > max_bytes:
+                if size > MAX_UPLOAD_BYTES:
                     raise HTTPException(
                         status_code=413, detail="PDF exceeds the 25 MiB upload limit"
                     )
+                if len(head) < 5:
+                    head.extend(chunk[: 5 - len(head)])
                 digest.update(chunk)
                 out.write(chunk)
-        if prefix != b"%PDF-":
+        if bytes(head) != b"%PDF-":
             raise HTTPException(
                 status_code=415,
                 detail="Uploaded file does not have a valid PDF signature",
             )
 
         sha = digest.hexdigest()
-        
-        print(f"Computed SHA-256: {sha} for file: {filename}, size: {size} bytes")
-        
+        logger.info("upload received file=%s size=%d sha256=%s", filename, size, sha)
+
+        existing = _find_case_by_sha(sha)
+        if existing:
+            return _duplicate_response(
+                existing, filename, sha, created_by, correlation_id
+            )
+
         stamp = now()
         case_id = str(uuid.uuid4())
-        storage_key = f"{document_id}.pdf"
-        final_path = storage_root / storage_key
-
-        with transaction() as c:
-            existing = c.execute(
-                "SELECT * FROM cases WHERE sha256=?", (sha,)
-            ).fetchone()
-            
-            print(f"Existing case: {existing}")
-            
-            if existing:
+        task_id = str(uuid.uuid4())
+        payload = {
+            "document_ref": storage_key,
+            "file_name": filename,
+            "sha256": sha,
+            "content_type": "application/pdf",
+        }
+        try:
+            with transaction() as c:
+                # The case insert comes first: a duplicate fails here, before the file is moved.
+                c.execute(
+                    "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
+                    (
+                        case_id,
+                        source,
+                        filename,
+                        sha,
+                        storage_key,
+                        created_by,
+                        stamp,
+                        stamp,
+                    ),
+                )
+                os.replace(temp_path, final_path)
+                moved = True
+                c.execute(
+                    "INSERT INTO work_items(id,case_id,task_type,status,payload_json,attempts,max_attempts,available_at,idempotency_key,created_at,updated_at) "
+                    "VALUES(?,?,?,'QUEUED',?,0,?,?,?,?,?)",
+                    (
+                        task_id,
+                        case_id,
+                        "PROCESS_DOCUMENT",
+                        dumps(payload),
+                        MAX_WORK_ATTEMPTS,
+                        stamp,
+                        f"process-document:{case_id}",
+                        stamp,
+                        stamp,
+                    ),
+                )
+                c.execute(
+                    "INSERT INTO documents(id,case_id,storage_key,file_name,content_type,size_bytes,sha256,created_at) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        document_id,
+                        case_id,
+                        storage_key,
+                        filename,
+                        "application/pdf",
+                        size,
+                        sha,
+                        stamp,
+                    ),
+                )
                 event(
                     c,
-                    existing["id"],
-                    "DUPLICATE_UPLOAD_DETECTED",
-                    "FACT",
+                    case_id,
+                    "CASE_REGISTERED",
+                    "SYSTEM_ACTION",
                     created_by,
-                    "Exact SHA-256 match; existing canonical case reused.",
-                    {"sha256": sha, "incoming_file_name": filename},
+                    "PDF stored; case and processing work item created.",
+                    {
+                        "sha256": sha,
+                        "document_id": document_id,
+                        "work_item_id": task_id,
+                    },
                     correlation_id,
                 )
-                return {
-                    "case_id": existing["id"],
-                    "status": existing["status"],
-                    "duplicate": True,
-                    "duplicate_type": "EXACT_FILE",
-                    "document_ref": existing["document_ref"],
-                    "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
-                }
-
-            os.replace(temp_path, final_path)
-            c.execute(
-                "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) "
-                "VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
-                (case_id, source, filename, sha, storage_key, created_by, stamp, stamp),
-            )
-            task_id = str(uuid.uuid4())
-            key = f"process-document:{case_id}"
-            payload = {
-                "document_ref": storage_key,
-                "file_name": filename,
-                "sha256": sha,
-                "content_type": "application/pdf",
-            }
-            c.execute(
-                "INSERT INTO work_items(id,case_id,task_type,status,payload_json,attempts,max_attempts,available_at,idempotency_key,created_at,updated_at) "
-                "VALUES(?,?,?,'QUEUED',?,0,?,?,?,?,?)",
-                (
-                    task_id,
-                    case_id,
-                    "PROCESS_DOCUMENT",
-                    dumps(payload),
-                    MAX_WORK_ATTEMPTS,
-                    stamp,
-                    key,
-                    stamp,
-                    stamp,
-                ),
-            )
-            c.execute(
-                "INSERT INTO documents(id,case_id,storage_key,file_name,content_type,size_bytes,sha256,created_at) "
-                "VALUES(?,?,?,?,?,?,?,?)",
-                (
-                    document_id,
-                    case_id,
-                    storage_key,
-                    filename,
-                    "application/pdf",
-                    size,
-                    sha,
-                    stamp,
-                ),
-            )
-            event(
-                c,
-                case_id,
-                "CASE_REGISTERED",
-                "SYSTEM_ACTION",
-                created_by,
-                "PDF stored; case and processing work item created.",
-                {"sha256": sha, "document_id": document_id, "work_item_id": task_id},
-                correlation_id,
+        except sqlite3.IntegrityError:
+            # Another identical upload committed first. Return its case.
+            existing = _find_case_by_sha(sha)
+            if existing is None:
+                raise
+            return _duplicate_response(
+                existing, filename, sha, created_by, correlation_id
             )
 
         return {
@@ -533,86 +672,79 @@ async def upload_invoice(
             "file_name": filename,
             "size_bytes": size,
             "sha256": sha,
-            "message": say("CORE_UPLOAD_REGISTERED", "PDF stored and case/work item registered."),
+            "message": say(
+                "CORE_UPLOAD_REGISTERED", "PDF stored and case/work item registered."
+            ),
         }
-    except HTTPException:
-        if final_path:
-            final_path.unlink(missing_ok=True)
-        raise
-    except Exception:
-        if final_path:
+    except BaseException:
+        if moved:
             final_path.unlink(missing_ok=True)
         raise
     finally:
-        await file.close()
         temp_path.unlink(missing_ok=True)
+        file.file.close()
 
 
 @app.post("/internal/v1/cases/register-upload", dependencies=[Depends(service_auth)])
 def register_upload(req: RegisterUpload):
     """Register a document whose bytes are stored by the intake service/DMS. Hash is exact-file identity."""
     sha = req.sha256.lower()
+    existing = _find_case_by_sha(sha)
+    if existing:
+        return _duplicate_response(
+            existing, req.file_name, sha, req.created_by, req.correlation_id
+        )
+
     stamp = now()
     case_id = str(uuid.uuid4())
-    with transaction() as c:
-        existing = c.execute("SELECT * FROM cases WHERE sha256=?", (sha,)).fetchone()
-        print(f"Existing case: {existing}")
-        if existing:
+    task_id = str(uuid.uuid4())
+    try:
+        with transaction() as c:
+            c.execute(
+                "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
+                (
+                    case_id,
+                    req.source,
+                    req.file_name,
+                    sha,
+                    req.document_ref,
+                    req.created_by,
+                    stamp,
+                    stamp,
+                ),
+            )
+            c.execute(
+                "INSERT INTO work_items(id,case_id,task_type,status,payload_json,attempts,max_attempts,available_at,idempotency_key,created_at,updated_at) VALUES(?,?,?,'QUEUED','{}',0,?,?,?,?,?)",
+                (
+                    task_id,
+                    case_id,
+                    "PROCESS_DOCUMENT",
+                    MAX_WORK_ATTEMPTS,
+                    stamp,
+                    f"process-document:{case_id}",
+                    stamp,
+                    stamp,
+                ),
+            )
             event(
                 c,
-                existing["id"],
-                "DUPLICATE_UPLOAD_DETECTED",
-                "FACT",
+                case_id,
+                "CASE_REGISTERED",
+                "SYSTEM_ACTION",
                 req.created_by,
-                "Exact SHA-256 match; existing canonical case reused.",
-                {"sha256": sha, "incoming_file_name": req.file_name},
+                "Document registered; processing work item created.",
+                {"sha256": sha, "work_item_id": task_id},
                 req.correlation_id,
             )
-            return {
-                "case_id": existing["id"],
-                "status": existing["status"],
-                "duplicate": True,
-                "duplicate_type": "EXACT_FILE",
-                "message": say("CORE_UPLOAD_DUPLICATE", "Existing case returned; no second work item created."),
-            }
-        c.execute(
-            "INSERT INTO cases(id,source,file_name,sha256,document_ref,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'RECEIVED',?,?,?)",
-            (
-                case_id,
-                req.source,
-                req.file_name,
-                sha,
-                req.document_ref,
-                req.created_by,
-                stamp,
-                stamp,
-            ),
+    except sqlite3.IntegrityError:
+        # Another identical registration committed first. Return its case.
+        existing = _find_case_by_sha(sha)
+        if existing is None:
+            raise
+        return _duplicate_response(
+            existing, req.file_name, sha, req.created_by, req.correlation_id
         )
-        task_id = str(uuid.uuid4())
-        key = f"process-document:{case_id}"
-        c.execute(
-            "INSERT INTO work_items(id,case_id,task_type,status,payload_json,attempts,max_attempts,available_at,idempotency_key,created_at,updated_at) VALUES(?,?,?,'QUEUED','{}',0,?,?,?,?,?)",
-            (
-                task_id,
-                case_id,
-                "PROCESS_DOCUMENT",
-                MAX_WORK_ATTEMPTS,
-                stamp,
-                key,
-                stamp,
-                stamp,
-            ),
-        )
-        event(
-            c,
-            case_id,
-            "CASE_REGISTERED",
-            "SYSTEM_ACTION",
-            req.created_by,
-            "Document registered; processing work item created.",
-            {"sha256": sha, "work_item_id": task_id},
-            req.correlation_id,
-        )
+
     return {
         "case_id": case_id,
         "status": "RECEIVED",
@@ -804,16 +936,43 @@ def route_case(
     next_status = "NEEDS_REVIEW" if blocking else "READY_FOR_APPROVAL"
     full_match = (validation.get("source_verdict") or {}).get("status") == "MATCH"
     if duplicate:
-        reason = say("CORE_POTENTIAL_DUPLICATE", "Potential duplicate invoice; compare with matched case.")
+        reason = say(
+            "CORE_POTENTIAL_DUPLICATE",
+            "Potential duplicate invoice; compare with matched case.",
+        )
     # A full-match verdict says "approve right away"; it must not be shown when AP Core's own checks block.
     elif summary and not (blocking and full_match):
         reason = summary
     elif exceptions:
-        reason = say("CORE_PAYMENT_BLOCKED", "Payment blocked · {reasons}", reasons="; ".join(exceptions))
+        reason = say(
+            "CORE_PAYMENT_BLOCKED",
+            "Payment blocked · {reasons}",
+            reasons="; ".join(exceptions),
+        )
     elif blocking:
-        reason = say("CORE_REVIEW_NEEDED", "Required fields or validations need human review.")
+        reason = say(
+            "CORE_REVIEW_NEEDED", "Required fields or validations need human review."
+        )
     else:
-        reason = say("CORE_AWAITING_APPROVAL", "Required fields present; awaiting independent approval.")
+        reason = say(
+            "CORE_AWAITING_APPROVAL",
+            "Required fields present; awaiting independent approval.",
+        )
+    # Until the first approval is given the case waits there, whatever the checks say so far.
+    first = validation.get("first_approval") or {}
+    if first.get("status") == "PENDING":
+        next_status = "PENDING_APPROVAL"
+        reason = say(
+            "CORE_AWAITING_FIRST_APPROVAL",
+            "Waiting for first approval by {approver}. PO checks start after approval.",
+            approver=first.get("assigned_to") or "an approver",
+        )
+        if exceptions:
+            reason += " " + say(
+                "CORE_FIRST_APPROVAL_NOTES",
+                "Found so far: {reasons}",
+                reasons="; ".join(exceptions),
+            )
     # Agent checks (e.g. VERIFIER's PO match) are kept; the duplicate check is AP Core's own.
     merged_validation = {
         **validation,
@@ -852,9 +1011,15 @@ def route_case(
             "REQUIRED_FIELDS_PRESENT",
             "FAIL" if missing else "PASS",
             (
-                say("CORE_MISSING_FIELDS", "Missing fields: {fields}", fields=", ".join(missing))
+                say(
+                    "CORE_MISSING_FIELDS",
+                    "Missing fields: {fields}",
+                    fields=", ".join(missing),
+                )
                 if missing
-                else say("CORE_REQUIRED_PRESENT", "All required invoice fields are present.")
+                else say(
+                    "CORE_REQUIRED_PRESENT", "All required invoice fields are present."
+                )
             ),
             dumps({"missing_fields": missing}),
             stamp,
@@ -889,7 +1054,13 @@ def route_case(
         "missing_fields": missing,
         "business_duplicate": duplicate,
         "next_step": (
-            "HUMAN_REVIEW" if next_status == "NEEDS_REVIEW" else "INDEPENDENT_APPROVAL"
+            "FIRST_APPROVAL"
+            if first.get("status") == "PENDING"
+            else (
+                "HUMAN_REVIEW"
+                if next_status == "NEEDS_REVIEW"
+                else "INDEPENDENT_APPROVAL"
+            )
         ),
     }
 
@@ -994,6 +1165,29 @@ def submit_extraction(case_id: str, req: ExtractionResult):
         )
         # Marks that the agents delivered fields; it stays on the case through later corrections.
         validation = {**req.validation, "agents_completed": True}
+        resume_state = validation.pop("resume_state", None)
+        if validation.pop("awaiting_first_approval", False) and resume_state:
+            c.execute(
+                "INSERT OR IGNORE INTO model_judgements(id,case_id,agent_name,judgement_type,payload_json,model_version,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    case_id,
+                    "SCANNER",
+                    "RESUME_STATE",
+                    dumps(resume_state),
+                    None,
+                    f"resume:{req.idempotency_key}",
+                    now(),
+                ),
+            )
+            validation["first_approval"] = {
+                "status": "PENDING",
+                "assigned_to": FIRST_APPROVER,
+            }
+        else:
+            earlier = loads(row["validation_json"], {}).get("first_approval") or {}
+            if earlier.get("status") == "APPROVED":
+                validation["first_approval"] = earlier
         blocking = list(validation.get("blocking", []))
         verdict = validation.get("source_verdict") or {}
         if verdict.get("status") == "MATCH":
@@ -1226,8 +1420,10 @@ def complete_work(work_item_id: str, req: WorkCompletion):
             c.execute(
                 "UPDATE cases SET status='PROCESSING_ERROR',review_reason=?,updated_at=?,version=version+1 WHERE id=? AND status='PROCESSING'",
                 (
-                    say("CORE_PROCESSING_FAILED",
-                        "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF."),
+                    say(
+                        "CORE_PROCESSING_FAILED",
+                        "Automatic processing failed. Open the invoice from the dashboard and enter its details from the PDF.",
+                    ),
                     stamp,
                     row["case_id"],
                 ),
@@ -1353,6 +1549,11 @@ def processor_action(
             )
         validation = loads(row["validation_json"], {})
         if action == "review":
+            if (validation.get("first_approval") or {}).get("status") == "PENDING":
+                raise HTTPException(
+                    409,
+                    "First approval has not been given yet: save a correction or re-run to send it back to the approver",
+                )
             if row["status"] == "PROCESSING_ERROR":
                 raise HTTPException(
                     409, "Correct the fields or re-run extraction first"
@@ -1377,7 +1578,10 @@ def processor_action(
             target, event_type, reason = (
                 "READY_FOR_APPROVAL",
                 "PROCESSOR_REVIEWED",
-                say("CORE_REVIEWED", "Reviewed by processor; awaiting independent approval."),
+                say(
+                    "CORE_REVIEWED",
+                    "Reviewed by processor; awaiting independent approval.",
+                ),
             )
         elif action == "flag":
             if len(req.comment.strip()) < 3:
@@ -1430,7 +1634,10 @@ def processor_action(
             target, event_type, reason = (
                 "RECEIVED",
                 "EXTRACTION_REQUEUED",
-                say("CORE_REEXTRACTION", "Processor requested a new extraction and validation run."),
+                say(
+                    "CORE_REEXTRACTION",
+                    "Processor requested a new extraction and validation run.",
+                ),
             )
         # Processor review also participates in separation of duties.
         c.execute(
@@ -1454,6 +1661,94 @@ def processor_action(
     return {"case_id": case_id, "status": target}
 
 
+def _approve_first(c, row, validation, actor: Actor, comment: str, stamp: str) -> dict:
+    """First approval given: queue the agents to continue from the VERIFIER."""
+    case_id = row["id"]
+    saved = c.execute(
+        "SELECT payload_json FROM model_judgements WHERE case_id=? AND judgement_type='RESUME_STATE' ORDER BY created_at DESC,rowid DESC LIMIT 1",
+        (case_id,),
+    ).fetchone()
+    doc = c.execute(
+        "SELECT * FROM documents WHERE case_id=? ORDER BY created_at DESC LIMIT 1",
+        (case_id,),
+    ).fetchone()
+    if not saved or not doc:
+        raise HTTPException(
+            409, "The saved extraction is missing; re-run the automated processing"
+        )
+    fields = loads(row["fields_json"], {})
+    task_id = str(uuid.uuid4())
+    payload = {
+        "document_ref": doc["storage_key"],
+        "file_name": doc["file_name"],
+        "stage": "matching",
+        "resume": {
+            "state": loads(saved["payload_json"], {}),
+            "fields": {
+                k: fields.get(k)
+                for k in (
+                    "supplier_name",
+                    "supplier_id",
+                    "invoice_number",
+                    "invoice_date",
+                    "po_number",
+                    "currency",
+                    "total_amount",
+                    "company_code",
+                )
+            },
+        },
+    }
+    c.execute(
+        "INSERT INTO work_items(id,case_id,task_type,status,payload_json,attempts,max_attempts,available_at,idempotency_key,created_at,updated_at) VALUES(?,?,'PROCESS_DOCUMENT','QUEUED',?,0,?,?,?,?,?)",
+        (
+            task_id,
+            case_id,
+            dumps(payload),
+            MAX_WORK_ATTEMPTS,
+            stamp,
+            f"matching:{task_id}",
+            stamp,
+            stamp,
+        ),
+    )
+    validation["first_approval"] = {
+        **validation["first_approval"],
+        "status": "APPROVED",
+        "approved_by": actor.user_id,
+        "approved_at": stamp,
+    }
+    reason = say(
+        "CORE_FIRST_APPROVED",
+        "First approval given by {approver}; running the PO checks.",
+        approver=actor.user_id,
+    )
+    c.execute(
+        "UPDATE cases SET status='RECEIVED',validation_json=?,review_reason=?,updated_at=?,version=version+1 WHERE id=?",
+        (dumps(validation), reason, stamp, case_id),
+    )
+    event(
+        c,
+        case_id,
+        "FIRST_APPROVAL_APPROVED",
+        "HUMAN_DECISION",
+        actor.user_id,
+        comment or "First approval.",
+        {
+            "role": actor.role,
+            "from": row["status"],
+            "to": "RECEIVED",
+            "work_item_id": task_id,
+        },
+    )
+    return {
+        "case_id": case_id,
+        "status": "RECEIVED",
+        "stage": "FIRST_APPROVAL",
+        "version": row["version"] + 1,
+    }
+
+
 @app.post("/api/v1/cases/{case_id}/{decision}", dependencies=[Depends(service_auth)])
 def decide(
     case_id: str,
@@ -1475,9 +1770,14 @@ def decide(
         if not row:
             raise HTTPException(404, "Case not found")
         current = row["status"]
-        if target == "APPROVED" and review_exceptions(
-            loads(row["validation_json"], {})
-        ):
+        validation = loads(row["validation_json"], {})
+        first_gate = (
+            current == "PENDING_APPROVAL"
+            and (validation.get("first_approval") or {}).get("status") == "PENDING"
+        )
+        # The first approval only lets the PO checks run, so open exceptions do not block it;
+        # they still block the final approval.
+        if target == "APPROVED" and not first_gate and review_exceptions(validation):
             raise HTTPException(409, "Resolve validation exceptions before approval")
         if target == "APPROVED" and actor.user_id in {
             row["created_by"],
@@ -1487,6 +1787,8 @@ def decide(
                 403,
                 "Approval must be independent: you uploaded or corrected this invoice",
             )
+        if first_gate and target == "APPROVED":
+            return _approve_first(c, row, validation, actor, comment, stamp)
         if current == "READY_FOR_APPROVAL" and target != "REJECTED":
             # The approver picking up the case is the approval request.
             event(
@@ -1509,7 +1811,10 @@ def decide(
                 },
             )
         reason = (
-            say("CORE_APPROVED_NO_POSTING", "Approved. SAP posting is not enabled in this AP Core build.")
+            say(
+                "CORE_APPROVED_NO_POSTING",
+                "Approved. SAP posting is not enabled in this AP Core build.",
+            )
             if target == "APPROVED"
             else comment
         )
@@ -1527,3 +1832,48 @@ def decide(
             {"role": actor.role, "from": current, "to": target},
         )
     return {"case_id": case_id, "status": target, "version": row["version"] + 1}
+
+
+def _find_case_by_sha(sha: str):
+    with connect() as c:
+        return c.execute("SELECT * FROM cases WHERE sha256=?", (sha,)).fetchone()
+
+
+def _duplicate_response(
+    existing, filename: str, sha: str, actor_id: str, correlation_id: str | None
+) -> dict[str, Any]:
+    with transaction() as c:
+        event(
+            c,
+            existing["id"],
+            "DUPLICATE_UPLOAD_DETECTED",
+            "FACT",
+            actor_id,
+            "Exact SHA-256 match; existing canonical case reused.",
+            {"sha256": sha, "incoming_file_name": filename},
+            correlation_id,
+        )
+    return {
+        "case_id": existing["id"],
+        "status": existing["status"],
+        "duplicate": True,
+        "duplicate_type": "EXACT_FILE",
+        "document_ref": existing["document_ref"],
+        "message": say(
+            "CORE_UPLOAD_DUPLICATE",
+            "Existing case returned; no second work item created.",
+        ),
+    }
+
+
+def ensure_unique_case_sha256(conn) -> None:
+    clashes = conn.execute(
+        "SELECT sha256, COUNT(*) AS n FROM cases GROUP BY sha256 HAVING COUNT(*) > 1 LIMIT 5"
+    ).fetchall()
+    if clashes:
+        hashes = ", ".join(row["sha256"] for row in clashes)
+        raise RuntimeError(
+            f"Cannot add a unique index on cases.sha256: duplicate hashes exist ({hashes}). "
+            "Merge or remove the extra cases first."
+        )
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_cases_sha256 ON cases(sha256)")

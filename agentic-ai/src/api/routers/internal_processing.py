@@ -11,6 +11,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 
+from agents.orchestrator import bare_po_number
+from agents.result import AgentResult, Issue, Step
+from shared.status import Severity, Status
+
 from ..config import AGENT_MODE
 from ..workflow import build_agent_run
 
@@ -23,12 +27,17 @@ async def process_document(
     file: UploadFile = File(...),
     file_name: str = Form(...),
     stream: bool = Form(False),
+    stage: str = Form("full"),
+    resume: UploadFile | None = File(None),
 ):
     """Run the agents on one PDF for AP Core's worker.
 
     stream=true answers with one JSON line per finished step ({"type": "step"}) and SAP data
     check ({"type": "check"}) as they happen, then {"type": "result", ...} with the same content
     as the normal response, or {"type": "error", "detail": ...}.
+
+    stage="intake" stops after the SCANNER for first approval and returns validation.resume_state;
+    stage="matching" with that state as the resume file continues from the VERIFIER.
     """
     if AGENT_MODE == "disabled":
         raise HTTPException(503, "Agent processing is disabled")
@@ -47,6 +56,16 @@ async def process_document(
     # Built per request, with the context that also runs VERIFIER (PO match), SOURCE_CHECK and
     # RECONCILER.
     orchestrator, extended_context = build_agent_run()
+    if stage == "matching":
+        if resume is None:
+            temp_dir.cleanup()
+            raise HTTPException(422, "stage=matching needs the resume file")
+        _replay(orchestrator, json.loads(await resume.read()))
+        logger.warning("ORCH RESUME stage=VERIFIER file=%s", file_name)
+    elif stage == "intake" and extended_context is not None:
+        extended_context = {**extended_context, "stop_after_scanner": True}
+        orchestrator.classifier = _Recorder(orchestrator.classifier)
+        orchestrator.scanner = _Recorder(orchestrator.scanner)
     if stream:
         return StreamingResponse(
             _progress_stream(
@@ -58,7 +77,7 @@ async def process_document(
         result = await run_in_threadpool(
             orchestrator.run, pdf_path, file_name, extended_context=extended_context
         )
-        return _response(result)
+        return _response(_with_resume_state(orchestrator, result))
     except Exception as exc:
         logger.exception("Document processing failed for %s", file_name)
         raise HTTPException(
@@ -67,6 +86,73 @@ async def process_document(
         ) from exc
     finally:
         temp_dir.cleanup()
+
+
+# ---- first approval: keep the intake results and play them back after approval ----------------
+class _Recorder:
+    """An agent that remembers its result."""
+
+    def __init__(self, agent: Any):
+        self.agent, self.result = agent, None
+
+    def run(self, *args: Any, **kwargs: Any) -> Any:
+        self.result = self.agent.run(*args, **kwargs)
+        return self.result
+
+
+class _Replay:
+    """An agent that returns an earlier result, so the PDF is not read a second time."""
+
+    def __init__(self, result: AgentResult):
+        self.result = result
+
+    def run(self, *args: Any, **kwargs: Any) -> AgentResult:
+        return self.result
+
+
+def _with_resume_state(orchestrator: Any, result: Any) -> Any:
+    if result.validation.get("awaiting_first_approval"):
+        state = {
+            name: jsonable_encoder(agent.result.to_dict()) if agent.result else None
+            for name, agent in (
+                ("classifier", orchestrator.classifier),
+                ("scanner", orchestrator.scanner),
+            )
+        }
+        result.validation["resume_state"] = state
+    return result
+
+
+def _agent_result(data: dict[str, Any]) -> AgentResult:
+    steps = tuple(
+        Step(
+            **{
+                **step,
+                "status": Status(step["status"]),
+                "issues": tuple(
+                    Issue(i["code"], Severity(i["severity"]), i.get("message", ""))
+                    for i in step.get("issues") or []
+                ),
+            }
+        )
+        for step in data.get("steps") or []
+    )
+    return AgentResult(**{**data, "status": Status(data["status"]), "steps": steps})
+
+
+def _replay(orchestrator: Any, resume: dict[str, Any]) -> None:
+    state = resume["state"]
+    classifier = state.get("classifier") or {
+        "agent": "CLASSIFIER",
+        "status": Status.FAILED.value,
+        "reason": "Classification failed at intake.",
+    }
+    scanner = state["scanner"]
+    # Values a person corrected in AP Core while the case was waiting replace the extracted ones.
+    source = scanner["data"]["converted"]["invoice_source"]
+    source.update({k: v for k, v in (resume.get("fields") or {}).items() if v})
+    orchestrator.classifier = _Replay(_agent_result(classifier))
+    orchestrator.scanner = _Replay(_agent_result(scanner))
 
 
 async def _save_pdf(file: UploadFile, folder: Path) -> Path:
@@ -103,7 +189,12 @@ async def _progress_stream(
             result = orchestrator.run(
                 pdf_path, file_name, extended_context=extended_context, on_progress=emit
             )
-            emit({"type": "result", **_response(result)})
+            emit(
+                {
+                    "type": "result",
+                    **_response(_with_resume_state(orchestrator, result)),
+                }
+            )
         except Exception as exc:
             logger.exception("Document processing failed for %s", file_name)
             emit(
@@ -126,7 +217,8 @@ async def _progress_stream(
 
 
 def _response(result: Any) -> dict[str, Any]:
-    converted = result.extraction.get("converted", {})
+    # result.extraction is the SCANNER result: the extracted document is under "data".
+    converted = (result.extraction.get("data") or {}).get("converted") or {}
     invoice = converted.get("invoice_source", {})
 
     # Invoices rarely print the company code; as in SAP, it then comes from the matched PO.
@@ -145,11 +237,11 @@ def _response(result: Any) -> dict[str, Any]:
         "invoice_number": invoice.get("invoice_number") or None,
         "invoice_date": invoice.get("invoice_date") or None,
         "supplier_name": invoice.get("supplier_name") or None,
-        "supplier_id": invoice.get("vendor_number") or None,
+        "supplier_id": invoice.get("supplier_id") or invoice.get("vendor_number") or None,
         "company_code": invoice.get("company_code") or po_company_code or None,
         "currency": invoice.get("currency") or None,
         "total_amount": invoice.get("total_amount") or None,
-        "po_number": invoice.get("po_number") or None,
+        "po_number": bare_po_number(invoice.get("po_number")) or None,
         "company_name": invoice.get("company_name") or None,
         "net_amount": invoice.get("net_amount") or None,
         "tax_amount": invoice.get("tax_amount") or None,
