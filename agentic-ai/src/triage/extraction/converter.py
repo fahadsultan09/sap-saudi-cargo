@@ -42,6 +42,7 @@ SOURCE_KEYS = (
     "shipping_amount",
     "po_number",
     "vendor_number",
+    "service_entry_sheet",
 )
 BANK_FIELDS = ("bank_name", "iban", "bank_account", "bank_key")
 TAX_ID_FIELDS = (

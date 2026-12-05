@@ -199,6 +199,7 @@ AGENT_STEPS: dict[str, tuple[str, ...]] = {
         "PO_HEADER:PO details",
         "PO_RELEASE:PO release",
         "LINE_MATCHING:G/L & matching",
+        "GRN_LOOKUP:Goods receipt",
         "SES_LOOKUP:SES lookup",
         "SES_REQUEST:SES request",
     ),
@@ -1777,6 +1778,92 @@ def processor_action(
     return {"case_id": case_id, "status": target}
 
 
+# Finally approved: their quantities are used up, whether or not SAP has them yet.
+APPROVED_INVOICE_STATUSES = ("APPROVED", "POSTING", "POSTED", "POSTING_ERROR")
+
+
+def _approved_invoices(c, case_id: str, po_number: str | None) -> list[dict]:
+    """Other approved invoices with a PO (this PO's only, when it is known)."""
+
+    def key(value) -> str:
+        return "".join(ch for ch in str(value or "") if ch.isdigit()).lstrip("0")
+
+    marks = ",".join("?" for _ in APPROVED_INVOICE_STATUSES)
+    rows = c.execute(
+        f"SELECT invoice_number, po_number, fields_json FROM cases WHERE id<>? AND status IN ({marks})",
+        (case_id, *APPROVED_INVOICE_STATUSES),
+    ).fetchall()
+    wanted, found = key(po_number), []
+    for other in rows:
+        fields = loads(other["fields_json"], {})
+        po = other["po_number"] or fields.get("po_number")
+        if not key(po) or (wanted and key(po) != wanted):
+            continue
+        found.append(
+            {
+                "invoice_number": other["invoice_number"] or fields.get("invoice_number"),
+                "po_number": key(po),
+                "document_type": fields.get("document_type"),
+                "line_items": fields.get("line_items") or [],
+            }
+        )
+    return found
+
+
+def _require_goods_still_open(c, case_id: str, row, validation: dict) -> None:
+    """Another invoice may have been approved since the goods receipt check ran: the quantity
+    billed must still fit in received - invoiced in SAP - approved here."""
+    checked = validation.get("grn") or {}
+    if loads(row["fields_json"], {}).get("document_type") == "credit_note":
+        return
+
+    def number(value) -> str:
+        return str(value or "").strip().lstrip("0").casefold()
+
+    def quantity(value) -> Decimal:
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            return Decimal("0")
+
+    marks = ",".join("?" for _ in APPROVED_INVOICE_STATUSES)
+    others = c.execute(
+        f"SELECT invoice_number, fields_json, validation_json FROM cases WHERE id<>? AND status IN ({marks})",
+        (case_id, *APPROVED_INVOICE_STATUSES),
+    ).fetchall() if checked.get("lines") else []
+
+    for line in checked.get("lines") or []:
+        in_sap = {number(r) for r in line.get("invoiced_references") or []}
+        used = Decimal("0")
+        for other in others:
+            grn = loads(other["validation_json"], {}).get("grn") or {}
+            if number(grn.get("po_number")) != number(checked.get("po_number")):
+                continue
+            if other["invoice_number"] and number(other["invoice_number"]) in in_sap:
+                continue  # already part of invoiced_in_sap
+            credit = loads(other["fields_json"], {}).get("document_type") == "credit_note"
+            for theirs in grn.get("lines") or []:
+                if theirs.get("po_item") == line.get("po_item"):
+                    billed = abs(quantity(theirs.get("billed_quantity")))
+                    used += -billed if credit else billed
+        open_quantity = (
+            quantity(line.get("received_quantity"))
+            - quantity(line.get("invoiced_in_sap"))
+            - used
+        )
+        if quantity(line.get("billed_quantity")) > open_quantity:
+            raise HTTPException(
+                409,
+                say(
+                    "CORE_GOODS_ALREADY_APPROVED",
+                    "PO item {item}: only {open} is still open to bill, this invoice bills {billed}.",
+                    item=line.get("po_item"),
+                    open=str(max(open_quantity, Decimal("0"))),
+                    billed=str(line.get("billed_quantity")),
+                ),
+            )
+
+
 def _approve_first(c, row, validation, actor: Actor, comment: str, stamp: str) -> dict:
     """First approval given: queue the agents to continue from the VERIFIER."""
     case_id = row["id"]
@@ -1800,6 +1887,9 @@ def _approve_first(c, row, validation, actor: Actor, comment: str, stamp: str) -
         "stage": "matching",
         "resume": {
             "state": loads(saved["payload_json"], {}),
+            "prior_invoices": _approved_invoices(
+                c, case_id, fields.get("po_number") or row["po_number"]
+            ),
             "fields": {
                 k: fields.get(k)
                 for k in (
@@ -1908,6 +1998,9 @@ def decide(
             )
         if first_gate and target == "APPROVED":
             return _approve_first(c, row, validation, actor, comment, stamp)
+        # Inside the write transaction, so two approvals cannot both take the same goods.
+        if target == "APPROVED":
+            _require_goods_still_open(c, case_id, row, validation)
         if first_gate and target in {"RETURNED", "REJECTED"}:
             validation["first_approval"] = {
                 **(validation.get("first_approval") or {}),

@@ -597,6 +597,24 @@ class SourceCheckAgent:
                     sap_value=sap_text,
                 ),
             )
+        # Part billing: less than the PO value is expected for part deliveries. The VERIFIER
+        # controls what may be billed; only an amount above the PO value is a mismatch.
+        if invoice_currency == currency and invoice_amount < sap_amount:
+            return _row(
+                "amount",
+                label,
+                invoice_text,
+                sap_text,
+                "EKPO",
+                "MATCH",
+                say(
+                    "SRC_AMOUNT_PARTIAL",
+                    "Part invoice: the invoice {basis} {invoice_value} is below the PO net value ({sap_value}).",
+                    basis=basis,
+                    invoice_value=invoice_text,
+                    sap_value=sap_text,
+                ),
+            )
         difference = (
             f" (difference {_amount_text(invoice_amount - sap_amount, currency)})"
             if invoice_currency == currency

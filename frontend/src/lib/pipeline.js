@@ -299,7 +299,7 @@ export function reviewReasons(caseRow) {
   const hasPo = Boolean(caseRow?.po_number);
   Object.entries(validation.checks || {}).forEach(([name, status]) => {
     const s = String(status).toUpperCase();
-    if (["po", "lines", "ses"].includes(name) && !hasPo) return;
+    if (["po", "lines", "grn", "ses"].includes(name) && !hasPo) return;
     if (["FAIL", "FAILED", "UNKNOWN"].includes(s)) {
       combined.push(`${name.replace(/_/g, " ")} check: ${s.toLowerCase()}`);
     }

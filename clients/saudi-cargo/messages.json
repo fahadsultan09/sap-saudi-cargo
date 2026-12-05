@@ -560,7 +560,7 @@
       "agent": "VERIFIER",
       "type": "success",
       "technical": "{matched} of {total} invoice lines matched PO service lines.",
-      "message": "{matched} of {total} invoice line items matched purchase order service lines."
+      "message": "{matched} of {total} invoice line items matched purchase order lines."
     },
     {
       "code": "STEP_SES_ACCEPTED",
@@ -742,7 +742,7 @@
       "agent": "VERIFIER",
       "type": "warning",
       "technical": "the PO has no service lines",
-      "message": "The referenced purchase order does not contain any service lines."
+      "message": "The referenced purchase order has no lines to match the invoice against."
     },
     {
       "code": "INVOICE_LINES_MISSING",
@@ -763,7 +763,7 @@
       "agent": "VERIFIER",
       "type": "error",
       "technical": "an invoice line matches no PO service line",
-      "message": "One or more invoice line items do not match any service line on the purchase order."
+      "message": "One or more invoice line items do not match any line on the purchase order."
     },
     {
       "code": "LINE_EXCEEDS_PO_LINE",
@@ -1527,6 +1527,167 @@
       "type": "error",
       "technical": "processing error",
       "message": "An unexpected processing error occurred."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_CONFIRMED",
+      "agent": "SCANNER",
+      "type": "success",
+      "technical": "Supplier {supplier} confirmed in SAP.",
+      "message": "Supplier {supplier} has been verified."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_ID_UNKNOWN",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "Supplier ID {supplier} on the invoice does not exist in SAP.",
+      "message": "We could not find supplier {supplier} in SAP. Please check the supplier number on the invoice."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_IBAN_MISMATCH",
+      "agent": "SCANNER",
+      "type": "error",
+      "technical": "The IBAN on the invoice is not registered to supplier {supplier}.",
+      "message": "The bank account on this invoice does not belong to supplier {supplier}. Please confirm the bank details with the supplier before paying."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_UNCONFIRMED",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} could not be confirmed by bank account or name.",
+      "message": "We could not confirm that supplier {supplier} issued this invoice. Please review the supplier details."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_NAME_ONLY",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} matches by name, but the bank account could not be verified.",
+      "message": "Supplier {supplier} matches by name, but we could not verify the bank account. Please double-check before approval."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_NAME_DIFFERS",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} was found, but the name on the invoice differs from SAP.",
+      "message": "We found supplier {supplier}, but the name on the invoice is different from our records. Please double-check."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_MULTIPLE",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Several suppliers match the {found_by}: {suppliers}. Select the correct one.",
+      "message": "More than one supplier matches this {found_by}: {suppliers}. Please choose the correct supplier."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_BLOCKED",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} is blocked or marked for deletion in SAP.",
+      "message": "Supplier {supplier} is currently blocked or marked for deletion. Please contact the supplier master data team before processing."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_BY_NAME",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} was matched by name and address only. Please verify it.",
+      "message": "We matched supplier {supplier} using only the name and address. Please verify this is the right supplier."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_BY_NAME_NO_ADDRESS",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "Supplier {supplier} was matched by name only; the address was not confirmed. Please verify it.",
+      "message": "We matched supplier {supplier} by name only and could not confirm the address. Please verify this is the right supplier."
+    },
+    {
+      "code": "SCANNER_SUPPLIER_NOT_FOUND",
+      "agent": "SCANNER",
+      "type": "warning",
+      "technical": "No supplier in SAP matches the details on this invoice.",
+      "message": "We could not find a matching supplier for this invoice. Please select the supplier or ask for it to be created."
+    },
+    {
+      "code": "SES_AMOUNT_EXCEEDED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the invoice net amount is above the service entry sheet value",
+      "message": "The invoice amount is higher than the approved Service Entry Sheet value."
+    },
+    {
+      "code": "SES_AMOUNT_MISSING",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the invoice or service entry sheet amount is missing",
+      "message": "We could not compare the invoice with the Service Entry Sheet because an amount is missing."
+    },
+    {
+      "code": "NO_GOODS_RECEIPT",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "no goods receipt is posted for the PO line",
+      "message": "The goods on this invoice have not been recorded as received yet."
+    },
+    {
+      "code": "INVOICE_QTY_EXCEEDS_RECEIVED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the billed quantity is above the quantity received",
+      "message": "The invoice bills more than the quantity received so far."
+    },
+    {
+      "code": "GRN_QUANTITY_MISSING",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "the billed or received quantity is missing",
+      "message": "We could not compare quantities because the billed or received quantity is missing."
+    },
+    {
+      "code": "GRN_LINE_NOT_MATCHED",
+      "agent": "VERIFIER",
+      "type": "warning",
+      "technical": "an invoice line could not be matched to a PO goods line",
+      "message": "We could not match an invoice line to a line on the purchase order. Please check the goods received."
+    },
+    {
+      "code": "STEP_GRN_OK",
+      "agent": "VERIFIER",
+      "type": "success",
+      "technical": "Goods receipts cover the quantity billed.",
+      "message": "The quantity billed has been received."
+    },
+    {
+      "code": "STEP_GRN_NOT_REQUIRED",
+      "agent": "VERIFIER",
+      "type": "info",
+      "technical": "No goods receipt is required for this PO.",
+      "message": "This purchase order does not need a goods receipt."
+    },
+    {
+      "code": "GOODS_ALREADY_INVOICED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the quantity received has already been invoiced",
+      "message": "These goods have already been invoiced. Nothing more can be billed until further goods are received."
+    },
+    {
+      "code": "CORE_GOODS_ALREADY_APPROVED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "PO item {item}: only {open} is still open to bill, this invoice bills {billed}.",
+      "message": "Cannot approve: for PO item {item}, only {open} is still open to be billed but this invoice bills {billed}. Another invoice may already have used the received goods."
+    },
+    {
+      "code": "SRC_AMOUNT_PARTIAL",
+      "agent": "SOURCE_CHECK",
+      "type": "success",
+      "technical": "Part invoice: the invoice {basis} {invoice_value} is below the PO net value ({sap_value}).",
+      "message": "This is a part invoice: the {basis} of {invoice_value} is below the purchase order value of {sap_value}."
+    },
+    {
+      "code": "LINE_PRICE_ABOVE_PO",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "the unit price is above the PO price",
+      "message": "An invoice line charges a higher unit price than the purchase order."
     }
   ]
 }

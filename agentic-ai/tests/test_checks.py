@@ -419,6 +419,8 @@ def make_po(base: Path):
                 "Deletion Indicator": "",
                 "Short Text": "Freight service",
                 "Net Order Value": "150.50",
+                "Net Order Price": "150.50",
+                "Price Unit": "1",
             }
         ],
     )
@@ -453,6 +455,7 @@ def make_po(base: Path):
                 "Entry Sheet": "1000001",
                 "Purchasing Document": "4500000001",
                 "Currency": "SAR",
+                "Net Value": "100",
                 "Release indicator": "30",
                 "Deletion indicator": "",
             }

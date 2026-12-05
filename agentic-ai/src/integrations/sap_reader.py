@@ -24,6 +24,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Protocol
 
+import pandas as pd
+
 from .sap_excel.po_history import load_codes_from_env, summarise_history
 from .sap_odata.client import ODataError
 from .sap_odata.config import ODataConfig
@@ -39,6 +41,7 @@ DELETED = {"X", "L"}
 
 FILES = {
     "vendor": "LFA1 - Supplier Master Data.xlsx",
+    "vendor_address": "LFA1 - Supplier Master Data.xlsx",
     "bank": "LFBK - Vendor Master Bank Details.xlsx",
     "iban": "TIBAN - IBAN.xlsx",
     "invoice": "RBKP - Invoice Document Header.xlsx",
@@ -51,6 +54,9 @@ FILES = {
     # PO release strategy. po_release and po_plant are further columns of EKKO and EKPO.
     "po_release": "EKKO - PO Header.xlsx",
     "po_plant": "EKPO - PO Line Item.xlsx",
+    # Goods receipt columns of EKPO and EKBE, kept apart so other reads do not require them.
+    "gr_items": "EKPO - PO Line Item.xlsx",
+    "gr_history": "EKBE - PO History.xlsx",
     "release_strategy": "T16FS - Release Strategies.xlsx",
     "release_code": "T16FC - Release Codes.xlsx",
     "release_text": "T16FD - Release Code Texts.xlsx",
@@ -69,6 +75,7 @@ COLUMNS: dict[str, dict[str, str]] = {
         "posting_block": "Central posting block",  # SPERR
         "purchasing_block": "Central purchasing block",  # SPERM
     },
+    "vendor_address": {"vendor_id": "Supplier", "street": "Street", "city": "City"},
     "bank": {
         "vendor_id": "Supplier",
         "bank_country": "Bank Country/Region",
@@ -118,6 +125,26 @@ COLUMNS: dict[str, dict[str, str]] = {
         "deleted": "Deletion Indicator",  # LOEKZ
     },
     "po_plant": {"po": "Purchasing Document", "plant": "Plant"},
+    "gr_items": {
+        "po": "Purchasing Document",
+        "item": "Item",
+        "short_text": "Short Text",
+        "goods_receipt": "Goods Receipt",  # WEPOS
+        "item_category": "Item Category",  # PSTYP
+        "net_value": "Net Order Value",
+        "net_price": "Net Order Price",  # NETPR: per "Price Unit" quantity
+        "price_unit": "Price Unit",  # PEINH
+        "deleted": "Deletion Indicator",
+    },
+    "gr_history": {
+        "po": "Purchasing Document",
+        "item": "Item",
+        "history_category": "PO History Category",  # BEWTP: E is a goods receipt
+        "movement_type": "Movement Type",
+        "debit_credit": "Debit/Credit Ind.",  # SHKZG: H takes quantity back
+        "quantity": "Quantity",
+        "reference": "Reference",  # XBLNR: the supplier's invoice number
+    },
     # The T16 tables are expected with technical field names as headers.
     "release_strategy": {
         "release_group": "FRGGR",
@@ -167,6 +194,7 @@ COLUMNS: dict[str, dict[str, str]] = {
         "number": "Entry Sheet",
         "po": "Purchasing Document",
         "currency": "Currency",
+        "net_value": "Net Value",
         "approval": "Release indicator",
         "deleted": "Deletion indicator",
     },
@@ -196,6 +224,8 @@ KEY_WIDTH: dict[tuple[str, str], int] = {
     ("po_header", "po"): 10,
     ("po_release", "po"): 10,
     ("po_plant", "po"): 10,
+    ("gr_items", "po"): 10,
+    ("gr_history", "po"): 10,
     ("po_header", "vendor_id"): 10,
     ("po_items", "po"): 10,
     ("po_items", "item"): 5,
@@ -393,6 +423,44 @@ class SAPReader:
         log.info("SAP | find_vendors_by_bank | matches=%d", len(found))
         return found
 
+    def find_vendors_by_tax_id(self, tax_id: str) -> list[str]:
+        """Every supplier whose Tax Number 1 or 2 equals tax_id."""
+        wanted = "".join(str(tax_id or "").split()).upper()
+        if not wanted:
+            return []
+        return sorted(
+            {
+                row["vendor_id"]
+                for row in self._vendor_rows()
+                if wanted
+                in (
+                    "".join(row["tax_id_1"].split()).upper(),
+                    "".join(row["tax_id_2"].split()).upper(),
+                )
+            }
+        )
+
+    def list_vendor_names(self) -> list[dict[str, str]]:
+        """Id, name, street and city of every supplier. Street and city are blank when not exported."""
+        try:
+            addresses = {
+                r["vendor_id"].lstrip("0"): r
+                for r in self._tables.rows("vendor_address")
+            }
+        except ODataError as exc:
+            if exc.kind != ODataError.NOT_CONFIGURED:
+                raise
+            addresses = {}
+        return [
+            {
+                "vendor_id": row["vendor_id"],
+                "name": row["name"],
+                "street": addresses.get(row["vendor_id"].lstrip("0"), {}).get("street", ""),
+                "city": addresses.get(row["vendor_id"].lstrip("0"), {}).get("city", ""),
+            }
+            for row in self._vendor_rows()
+        ]
+
     def get_vendor_bank_accounts(self, vendor_id: str) -> list[dict[str, Any]]:
         """Bank accounts with the IBAN joined from TIBAN on country, bank key and account."""
         accounts = []
@@ -466,6 +534,7 @@ class SAPReader:
                 "supplier_id": supplier,
                 "company_code": company,
                 "currency": r["currency"],
+                "net_value": r["net_value"],
                 "approval_status": r["approval"],
                 "is_accepted": r["approval"] == self._accepted,
                 "is_deleted": r["deleted"] in DELETED,
@@ -591,8 +660,17 @@ class SAPReader:
                 total = sum((Decimal(v) for v in item_values), Decimal("0"))
                 amount_basis = "po_items_net_value"
         live_sheets = [s for s in sheets if not s["is_deleted"]]
+        try:
+            goods: dict[str, Any] = {
+                "goods_receipt_lines": self.get_goods_receipt_lines(po)
+            }
+        except ODataError as exc:
+            if exc.kind != ODataError.NOT_CONFIGURED:
+                raise
+            log.info("SAP | goods receipts unavailable | po=%s | %s", po, exc)
+            goods = {}
         snapshot = json.dumps(
-            {"lines": lines, "sheets": sheets}, sort_keys=True, default=str
+            {"lines": lines, "sheets": sheets, **goods}, sort_keys=True, default=str
         )
         po_supplier = (
             pad("po_header", "vendor_id", header["vendor_id"]) if header else ""
@@ -617,6 +695,7 @@ class SAPReader:
             or (currency_header or None),
             "total_amount": str(total) if total is not None else None,
             "amount_basis": amount_basis,
+            **goods,
             # Not in the exports used here: left blank so the verifier reports them as missing.
             "department": "",
             "department_description": "",
@@ -740,6 +819,70 @@ class SAPReader:
             "SAP | find_pos_by_history_document | document=%s | pos=%s", wanted, found
         )
         return found
+
+    def get_goods_receipt_lines(self, po_number: str) -> list[dict[str, Any]]:
+        """Every live PO item, with whether it expects a goods receipt and, for those that do, the
+        quantity received and already invoiced.
+
+        Service items (item category 9) are confirmed by service entry sheets, not here.
+        Received is EKBE category E, invoiced is category Q, each less reversals, returns and
+        credit memos. None: an entry has no readable quantity.
+        """
+        po = pad("gr_items", "po", po_number)
+        items = [
+            i for i in self._tables.rows("gr_items", po=po) if i["deleted"] not in DELETED
+        ]
+
+        def expects(item: Mapping[str, str]) -> bool:
+            return item["goods_receipt"].upper() == "X" and item["item_category"] != "9"
+
+        # A service-only PO needs no goods receipt columns from EKBE.
+        history = (
+            self._tables.rows("gr_history", po=po) if any(map(expects, items)) else []
+        )
+
+        def total(number: str, category: str) -> str | None:
+            result = Decimal("0")
+            for r in history:
+                if r["item"].lstrip("0") != number or r["history_category"].upper() != category:
+                    continue
+                quantity = clean_amount(r["quantity"])
+                if quantity is None:
+                    return None
+                back = r["debit_credit"].upper() == "H" or r["movement_type"] in {"102", "122"}
+                result += -abs(Decimal(quantity)) if back else abs(Decimal(quantity))
+            return str(result)
+
+        def unit_price(item: Mapping[str, str]) -> str | None:
+            price = clean_amount(item["net_price"])
+            per = Decimal(clean_amount(item["price_unit"]) or "0") or Decimal("1")
+            return None if price is None else str(Decimal(price) / per)
+
+        lines = []
+        for item in items:
+            number = item["item"].lstrip("0")
+            lines.append(
+                {
+                    "item": number,
+                    "text": item["short_text"],
+                    "net_value": item["net_value"],
+                    "unit_price": unit_price(item),
+                    "goods_receipt_expected": expects(item),
+                    "received_quantity": total(number, "E"),
+                    "invoiced_quantity": total(number, "Q"),
+                    # invoice numbers SAP already holds for this item
+                    "invoiced_references": sorted(
+                        {
+                            r["reference"]
+                            for r in history
+                            if r["history_category"].upper() == "Q"
+                            and r["item"].lstrip("0") == number
+                            and r["reference"]
+                        }
+                    ),
+                }
+            )
+        return lines
 
     def get_po_history(self, po_number: str) -> dict[str, Any]:
         """Receipt and invoice history for one PO, classified with config/ekbe_codes.json."""

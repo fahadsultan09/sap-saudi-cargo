@@ -60,7 +60,13 @@ async def process_document(
         if resume is None:
             temp_dir.cleanup()
             raise HTTPException(422, "stage=matching needs the resume file")
-        _replay(orchestrator, json.loads(await resume.read()))
+        resumed = json.loads(await resume.read())
+        _replay(orchestrator, resumed)
+        if extended_context is not None:
+            extended_context = {
+                **extended_context,
+                "prior_invoices": resumed.get("prior_invoices") or [],
+            }
         logger.warning("ORCH RESUME stage=VERIFIER file=%s", file_name)
     elif stage == "intake" and extended_context is not None:
         extended_context = {**extended_context, "stop_after_scanner": True}

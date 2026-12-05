@@ -40,6 +40,7 @@ Never guess, infer or compute a value that is not on the document.
   "company_vat_number": string,             // buyer's VAT or tax number
   "po_number": string,                      // purchase order number shown at header level
   "vendor_number": string,                  // supplier's SAP vendor number, only when printed, e.g. "Vendor No: 100001"
+  "service_entry_sheet": string,            // SAP service entry sheet number, only when printed, e.g. "SES No: 1000001234"
   "bank_name": string,
   "iban": string,
   "bank_account": string,                   // supplier's bank account number, if printed apart from the IBAN
@@ -140,6 +141,7 @@ TEXT_FIELDS = (
     "company_vat_number",
     "po_number",
     "vendor_number",
+    "service_entry_sheet",
     "bank_name",
     "iban",
     "bank_account",
@@ -179,6 +181,7 @@ class LLMInvoice(BaseModel):
     bank_name: Optional[str] = None
     iban: Optional[str] = None
     vendor_number: Optional[str] = None
+    service_entry_sheet: Optional[str] = None
     bank_account: Optional[str] = None
     bank_key: Optional[str] = None
     currency: Optional[str] = None

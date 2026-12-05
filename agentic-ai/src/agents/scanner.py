@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ from shared.status import COMPLETED, job_state  # engine job status, not an agen
 
 from triage.checks import (
     FAIL,
+    PASS,
     NOT_CHECKED,
     CheckResult,
     _dec,
@@ -52,7 +53,6 @@ from triage.extraction import (
 )
 
 from .finance_rules import FinanceFindings, evaluate_finance_rules
-from .po_discovery import identify_supplier
 from .source_check import _same_name
 from .result import AgentResult, Issue, Step, build_result, derive_status, make_step
 from shared.status import Severity, Status
@@ -571,6 +571,273 @@ def _not_run_steps(reason: str) -> tuple[Step, ...]:
 
 def _join(steps: tuple[Step, ...] | list[Step]) -> str:
     return "; ".join(f"{s.label}: {s.reason}" for s in steps)
+
+
+@dataclass(frozen=True)
+class SupplierResolution:
+    """verdict: PASS, WARNING, FAIL, or NOT_CHECKED (a person has to decide)."""
+
+    verdict: str
+    message: str
+    supplier_id: str = ""  # set only when the supplier is accepted
+    method: str = ""  # SUPPLIER_ID, VAT, IBAN or NAME
+
+
+def _resolve_supplier(
+    reader: Any,
+    src: Mapping[str, Any],
+    bank: Mapping[str, Any],
+    tax_ids: Mapping[str, Any],
+) -> SupplierResolution:
+    """Find and confirm the SAP supplier of an invoice.
+
+    The first of these that is on the invoice and finds someone decides: supplier ID,
+    VAT number, IBAN / bank account, then name and address. A VAT number only finds a
+    candidate: the IBAN and name confirm it. SAP errors are raised.
+    """
+    number = _text(src.get("vendor_number") or src.get("supplier_id"))
+    name = _text(src.get("supplier_name"))
+    vat = _text(tax_ids.get("supplier_vat_number"))
+    iban = "".join(_text(bank.get("iban")).split()).upper()
+    account, bank_key = _text(bank.get("bank_account")), _text(bank.get("bank_key"))
+    read_master = getattr(reader, "get_vendor_master", None) or reader.get_vendor
+
+    def lookup(method: str, *args: Any, **kwargs: Any) -> list[str]:
+        find = getattr(reader, method, None)
+        return list(find(*args, **kwargs)) if callable(find) else []
+
+    def iban_belongs(supplier_id: str) -> bool | None:
+        """None when there is nothing to compare."""
+        if not iban:
+            return None
+        known = {
+            "".join(_text(a.get("iban")).split()).upper()
+            for a in reader.get_vendor_bank_accounts(supplier_id) or []
+        } - {""}
+        return iban in known if known else None
+
+    def review(message: str) -> SupplierResolution:
+        return SupplierResolution("NOT_CHECKED", message)
+
+    def several(found_by: str, ids: list[str]) -> SupplierResolution:
+        return review(
+            say(
+                "SCANNER_SUPPLIER_MULTIPLE",
+                "Several suppliers match the {found_by}: {suppliers}. Select the correct one.",
+                found_by=found_by,
+                suppliers=", ".join(ids),
+            )
+        )
+
+    def accept(
+        master: Mapping[str, Any], method: str, verdict: str, message: str
+    ) -> SupplierResolution:
+        supplier_id = _text(master.get("vendor_id"))
+        if any(master.get(k) for k in ("is_deleted", "posting_block", "purchasing_block")):
+            return review(
+                say(
+                    "SCANNER_SUPPLIER_BLOCKED",
+                    "Supplier {supplier} is blocked or marked for deletion in SAP.",
+                    supplier=supplier_id,
+                )
+            )
+        return SupplierResolution(verdict, message, supplier_id, method)
+
+    def wrong_iban(supplier_id: str) -> SupplierResolution:
+        return SupplierResolution(
+            "FAIL",
+            say(
+                "SCANNER_SUPPLIER_IBAN_MISMATCH",
+                "The IBAN on the invoice is not registered to supplier {supplier}.",
+                supplier=supplier_id,
+            ),
+        )
+
+    # 1. Supplier ID printed on the invoice. It is never swapped for another supplier.
+    if number:
+        master = read_master(number)
+        if not master:
+            return SupplierResolution(
+                "FAIL",
+                say(
+                    "SCANNER_SUPPLIER_ID_UNKNOWN",
+                    "Supplier ID {supplier} on the invoice does not exist in SAP.",
+                    supplier=number,
+                ),
+            )
+        supplier_id = _text(master.get("vendor_id"))
+        confirmed = iban_belongs(supplier_id)
+        if confirmed is False:
+            return wrong_iban(supplier_id)
+        if confirmed:
+            return accept(
+                master,
+                "SUPPLIER_ID",
+                "PASS",
+                say(
+                    "SCANNER_SUPPLIER_CONFIRMED",
+                    "Supplier {supplier} confirmed in SAP.",
+                    supplier=supplier_id,
+                ),
+            )
+        if not name:
+            return review(
+                say(
+                    "SCANNER_SUPPLIER_UNCONFIRMED",
+                    "Supplier {supplier} could not be confirmed by bank account or name.",
+                    supplier=supplier_id,
+                )
+            )
+        if not _same_name(name, _text(master.get("name"))):
+            return SupplierResolution(
+                "FAIL",
+                say(
+                    "SCANNER_SUPPLIER_NAME_MISMATCH",
+                    "Supplier number {vendor_id} belongs to {sap_name} in SAP, not to the supplier on the invoice.",
+                    vendor_id=supplier_id,
+                    sap_name=_text(master.get("name")),
+                ),
+            )
+        return accept(
+            master,
+            "SUPPLIER_ID",
+            "WARNING",
+            say(
+                "SCANNER_SUPPLIER_NAME_ONLY",
+                "Supplier {supplier} matches by name, but the bank account could not be verified.",
+                supplier=supplier_id,
+            ),
+        )
+
+    # 2. VAT registration number.
+    if vat:
+        ids = lookup("find_vendors_by_tax_id", vat)
+        if len(ids) > 1:
+            return several("VAT number", ids)
+        master = read_master(ids[0]) if ids else None
+        if master:
+            supplier_id = _text(master.get("vendor_id"))
+            confirmed = iban_belongs(supplier_id)
+            if confirmed is False:
+                return wrong_iban(supplier_id)
+            same = _same_name(name, _text(master.get("name")))
+            if confirmed and same:
+                return accept(
+                    master,
+                    "VAT",
+                    "PASS",
+                    say(
+                        "SCANNER_SUPPLIER_CONFIRMED",
+                        "Supplier {supplier} confirmed in SAP.",
+                        supplier=supplier_id,
+                    ),
+                )
+            if confirmed:
+                return accept(
+                    master,
+                    "VAT",
+                    "WARNING",
+                    say(
+                        "SCANNER_SUPPLIER_NAME_DIFFERS",
+                        "Supplier {supplier} was found, but the name on the invoice differs from SAP.",
+                        supplier=supplier_id,
+                    ),
+                )
+            if same:
+                return accept(
+                    master,
+                    "VAT",
+                    "WARNING",
+                    say(
+                        "SCANNER_SUPPLIER_NAME_ONLY",
+                        "Supplier {supplier} matches by name, but the bank account could not be verified.",
+                        supplier=supplier_id,
+                    ),
+                )
+            return review(
+                say(
+                    "SCANNER_SUPPLIER_UNCONFIRMED",
+                    "Supplier {supplier} could not be confirmed by bank account or name.",
+                    supplier=supplier_id,
+                )
+            )
+
+    # 3. IBAN, or bank account and bank key.
+    if iban or (account and bank_key):
+        ids = lookup("find_vendors_by_bank", iban=iban, account=account, bank_key=bank_key)
+        if len(ids) > 1:
+            return several("bank account", ids)
+        master = read_master(ids[0]) if ids else None
+        if master:
+            supplier_id = _text(master.get("vendor_id"))
+            if _same_name(name, _text(master.get("name"))):
+                return accept(
+                    master,
+                    "IBAN",
+                    "PASS",
+                    say(
+                        "SCANNER_SUPPLIER_CONFIRMED",
+                        "Supplier {supplier} confirmed in SAP.",
+                        supplier=supplier_id,
+                    ),
+                )
+            return accept(
+                master,
+                "IBAN",
+                "WARNING",
+                say(
+                    "SCANNER_SUPPLIER_NAME_DIFFERS",
+                    "Supplier {supplier} was found, but the name on the invoice differs from SAP.",
+                    supplier=supplier_id,
+                ),
+            )
+
+    # 4. Name pattern, narrowed by address when SAP has one that appears on the invoice.
+    if name:
+        printed = " ".join(_text(tax_ids.get("supplier_address")).casefold().split())
+
+        def address_matches(candidate: Mapping[str, Any]) -> bool:
+            return any(
+                part and part in printed
+                for part in (
+                    " ".join(_text(candidate.get(k)).casefold().split())
+                    for k in ("street", "city")
+                )
+            )
+
+        candidates = [
+            c
+            for c in lookup("list_vendor_names")
+            if _same_name(name, _text(c.get("name")))
+        ]
+        candidates = [c for c in candidates if address_matches(c)] or candidates
+        if len(candidates) > 1:
+            return several("supplier name", [_text(c["vendor_id"]) for c in candidates])
+        master = read_master(candidates[0]["vendor_id"]) if candidates else None
+        if master:
+            return accept(
+                master,
+                "NAME",
+                "WARNING",
+                say(
+                    "SCANNER_SUPPLIER_BY_NAME",
+                    "Supplier {supplier} was matched by name and address only. Please verify it.",
+                    supplier=_text(master.get("vendor_id")),
+                )
+                if address_matches(candidates[0])
+                else say(
+                    "SCANNER_SUPPLIER_BY_NAME_NO_ADDRESS",
+                    "Supplier {supplier} was matched by name only; the address was not confirmed. Please verify it.",
+                    supplier=_text(master.get("vendor_id")),
+                ),
+            )
+
+    return review(
+        say(
+            "SCANNER_SUPPLIER_NOT_FOUND",
+            "No supplier in SAP matches the details on this invoice.",
+        )
+    )
 
 
 class ScannerExtractionAgent:
@@ -1121,6 +1388,8 @@ class ScannerExtractionAgent:
                 "details": dict(getattr(check, "details", None) or {}),
             },
         )
+        if (getattr(check, "details", None) or {}).get("needs_decision"):
+            return replace(step, status=Status.WAITING, needs_review=True)
         return replace(step, needs_review=True) if verdict == "WARNING" else step
 
     # ---- result assembly ------------------------------------------------------------------
@@ -1257,82 +1526,41 @@ class ScannerExtractionAgent:
                 CheckResult("zatca", NOT_CHECKED, reason),
             ]
 
-        vendor_id = str(
-            src.get("vendor_number") or src.get("supplier_id") or ""
-        ).strip()
-
-        # No PO on the invoice: identify the supplier by number+name, tax ID, then bank.
-        identified_by = ""
-        has_po = str(src.get("po_number") or "").strip()
-        if not has_po and callable(getattr(reader, "find_vendors_by_bank", None)):
-            ident, err = self._sap_call(
-                "identify_supplier",
-                lambda: identify_supplier(
-                    reader,
-                    supplier_number=vendor_id,
-                    name=src.get("supplier_name"),
-                    tax_id=tax_ids.get("supplier_vat_number"),
-                    iban=bank.get("iban"),
-                    bank_account=bank.get("bank_account"),
-                    bank_key=bank.get("bank_key"),
-                ),
-            )
-            if not err:
-                identified_by = ident["method"]
-                logger.info(
-                    "SCANNER | stage=SUPPLIER_ID | method=%s | vendor_id=%s | tried=%s",
-                    identified_by or "none",
-                    ident["vendor_id"],
-                    ident["tried"],
-                )
-                if ident["vendor_id"]:
-                    vendor_id = ident["vendor_id"]
-                    src["supplier_id"] = vendor_id  # the SAP supplier, used by the PO steps
-                elif ident["number_name_mismatch"]:
-                    reason = say(
-                        "SCANNER_SUPPLIER_NAME_MISMATCH",
-                        "Supplier number {vendor_id} belongs to {sap_name} in SAP, not to the supplier on the invoice.",
-                        vendor_id=vendor_id,
-                        sap_name=ident["number_name_mismatch"],
-                    )
-                    skipped = say(
-                        "SCANNER_SUPPLIER_UNIDENTIFIED",
-                        "Not checked: the supplier was not identified in SAP.",
-                    )
-                    return [
-                        CheckResult("vendor", FAIL, reason),
-                        CheckResult("bank", NOT_CHECKED, skipped),
-                        CheckResult("duplicate", NOT_CHECKED, skipped),
-                        check_zatca(""),
-                    ]
-
-        if not vendor_id:
-            tax_id = str(tax_ids.get("supplier_vat_number") or "").strip()
-            found, err = self._sap_call(
-                "vendor_by_tax_id",
-                lambda: reader.find_vendor_by_tax_id(tax_id) if tax_id else None,
-            )
-            if err or not found:
-                reason = err or (
-                    "No supplier number or tax ID on the invoice"
-                    if not tax_id
-                    else "No SAP supplier matches the invoice tax ID"
-                )
-                logger.info(
-                    "SCANNER | stage=SAP_CHECKS | event=no_supplier | reason=%s", reason
-                )
-                return [
-                    CheckResult("vendor", NOT_CHECKED, reason),
-                    CheckResult("bank", NOT_CHECKED, reason),
-                    CheckResult("duplicate", NOT_CHECKED, reason),
-                    check_zatca(""),
-                ]
-            vendor_id = str(found)
-            src["supplier_id"] = vendor_id  # the SAP supplier, used by the PO steps
+        resolution, err = self._sap_call(
+            "resolve_supplier",
+            lambda: _resolve_supplier(reader, src, bank, tax_ids),
+        )
+        if err or not resolution.supplier_id:
+            verdict = NOT_CHECKED if err else resolution.verdict
+            reason = err or resolution.message
             logger.info(
-                "SCANNER | stage=SAP_CHECKS | event=supplier_from_tax_id | vendor_id=%s",
-                vendor_id,
+                "SCANNER | stage=SUPPLIER_ID | verdict=%s | reason=%s", verdict, reason
             )
+            skipped = say(
+                "SCANNER_SUPPLIER_UNIDENTIFIED",
+                "Not checked: the supplier was not identified in SAP.",
+            )
+            return [
+                CheckResult(
+                    "vendor",
+                    verdict,
+                    reason,
+                    {"needs_decision": True} if verdict == NOT_CHECKED else {},
+                ),
+                CheckResult("bank", NOT_CHECKED, skipped),
+                CheckResult("duplicate", NOT_CHECKED, skipped),
+                check_zatca(""),
+            ]
+
+        vendor_id = resolution.supplier_id
+        identified_by = resolution.method
+        src["supplier_id"] = vendor_id  # the SAP supplier, used by the PO steps
+        logger.info(
+            "SCANNER | stage=SUPPLIER_ID | method=%s | vendor_id=%s | verdict=%s",
+            identified_by,
+            vendor_id,
+            resolution.verdict,
+        )
 
         invoice_number = str(src.get("invoice_number") or "").strip()
         results: list[CheckResult] = []
@@ -1348,7 +1576,10 @@ class ScannerExtractionAgent:
         if vendor_err:
             results.append(CheckResult("vendor", NOT_CHECKED, vendor_err))
         else:
-            results.append(check_vendor(vendor_id, vendor))
+            checked = check_vendor(vendor_id, vendor)
+            if checked.status == PASS and resolution.verdict == "WARNING":
+                checked = CheckResult("vendor", "WARNING", resolution.message)
+            results.append(checked)
 
         if vendor_err or not vendor:
             # Bank and duplicate are keyed on the vendor: with no vendor in SAP they would report
@@ -1376,7 +1607,7 @@ class ScannerExtractionAgent:
         accounts, err = self._sap_call(
             "bank", lambda: reader.get_vendor_bank_accounts(vendor_id)
         )
-        if identified_by == "BANK":
+        if identified_by == "IBAN":
             # The account selected the supplier, so comparing it again proves nothing.
             results.append(
                 CheckResult(

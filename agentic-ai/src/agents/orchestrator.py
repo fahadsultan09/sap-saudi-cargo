@@ -123,6 +123,7 @@ _PO_STEPS = (
     ("PO_HEADER", "PO details"),
     ("PO_RELEASE", "PO release"),
     ("LINE_MATCHING", "G/L & matching"),
+    ("GRN_LOOKUP", "Goods receipt"),
     ("SES_LOOKUP", "SES lookup"),
     ("SES_REQUEST", "SES request"),
 )
@@ -135,6 +136,7 @@ _NO_PO_STEPS = (
     ("PO_HEADER", "PO details"),
     ("PO_RELEASE", "PO release"),
     ("LINE_MATCHING", "G/L & matching"),
+    ("GRN_LOOKUP", "Goods receipt"),
     ("SES_LOOKUP", "SES lookup"),
     ("SES_REQUEST", "SES request"),
     ("CANDIDATE_SEARCH", "Candidate search"),
@@ -505,6 +507,9 @@ class APAgentOrchestrator:
         if not invoice_fields.get("line_items"):
             invoice_fields["line_items"] = converted.get("line_items") or []
 
+        # Invoices already approved in AP Core: their quantities are no longer open to bill.
+        invoice_fields["prior_invoices"] = context.get("prior_invoices") or []
+
         # The VERIFIER compares the invoice tax ID with LFA1 STCD1/STCD2 of the PO supplier.
         if not invoice_fields.get("supplier_tax_id"):
             invoice_fields["supplier_tax_id"] = (
@@ -650,7 +655,15 @@ class APAgentOrchestrator:
                     if release.get("details", {}).get("hold"):
                         validation["blocking"].append("PO_RELEASE_NOT_CONFIRMED")
 
-                for name in ("lines", "ses"):
+                # AP Core checks these quantities again at final approval.
+                grn_rows = matching.get("checks", {}).get("grn", {}).get("details", {}).get("lines")
+                if grn_rows:
+                    validation["grn"] = {
+                        "po_number": matching.get("po_number"),
+                        "lines": grn_rows,
+                    }
+
+                for name in ("lines", "grn", "ses"):
                     status = matching.get("checks", {}).get(name, {}).get("status")
 
                     if status and status not in {

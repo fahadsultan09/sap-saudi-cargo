@@ -5,6 +5,7 @@ Steps, in screen order:
   PO_REQUEST       a request to Operations is needed when the PO is not in SAP
   PO_HEADER        supplier, company code, currency and amount agree with the PO
   LINE_MATCHING    invoice lines match PO service lines
+  GRN_LOOKUP       goods lines: the quantity billed is covered by goods receipts
   SES_LOOKUP       the referenced service entry sheet exists and is accepted
   SES_REQUEST      a request for a service entry sheet is needed
   CANDIDATE_SEARCH (PRISM) no PO on the invoice, or PO not in SAP: search SAP for candidate POs
@@ -244,11 +245,19 @@ REASON_TEXT = {
     "PO_HAS_NO_SERVICE_LINES": "the PO has no service lines",
     "INVOICE_LINES_MISSING": "the invoice has no line items",
     "LINE_AMOUNT_MISSING": "an invoice line has no amount",
-    "LINE_NOT_ON_PO": "an invoice line matches no PO service line",
-    "LINE_EXCEEDS_PO_LINE": "an invoice line is above its PO service line",
+    "LINE_NOT_ON_PO": "an invoice line matches no PO line",
+    "LINE_EXCEEDS_PO_LINE": "an invoice line is above its PO line",
+    "LINE_PRICE_ABOVE_PO": "the unit price is above the PO price",
+    "NO_GOODS_RECEIPT": "no goods receipt is posted for the PO line",
+    "INVOICE_QTY_EXCEEDS_RECEIVED": "the billed quantity is above the quantity received",
+    "GRN_QUANTITY_MISSING": "the billed or received quantity is missing",
+    "GOODS_ALREADY_INVOICED": "the quantity received has already been invoiced",
+    "GRN_LINE_NOT_MATCHED": "an invoice line could not be matched to a PO goods line",
     "NO_SERVICE_ENTRY_SHEET": "no service entry sheet exists",
     "SES_NOT_FOUND": "the referenced service entry sheet does not exist",
     "SES_NOT_ACCEPTED": "the service entry sheet is not accepted",
+    "SES_AMOUNT_EXCEEDED": "the invoice net amount is above the service entry sheet value",
+    "SES_AMOUNT_MISSING": "the invoice or service entry sheet amount is missing",
 }
 
 
@@ -473,6 +482,29 @@ class SAPReadOnlyPort(Protocol):
     ) -> dict[str, Any] | None: ...
 
 
+def _match_po_item(
+    line: Mapping[str, Any], po_lines: list[dict[str, Any]], only_line: bool
+) -> dict[str, Any] | None:
+    """The PO item of an invoice line: by item number, then description, else the only item
+    when the invoice also has just one line."""
+    wanted = _text(line.get("item_number")).lstrip("0")
+    match = next((p for p in po_lines if wanted and p["item"] == wanted), None)
+    description = _text(line.get("description")).casefold()
+    if match is None and description:
+        match = next(
+            (
+                p
+                for p in po_lines
+                if (text := _text(p.get("text")).casefold())
+                and (text in description or description in text)
+            ),
+            None,
+        )
+    if match is None and only_line and len(po_lines) == 1:
+        match = po_lines[0]
+    return match
+
+
 class VerifierMatchingAgent:
     name = AGENT
 
@@ -562,6 +594,7 @@ class VerifierMatchingAgent:
             "po": self._check_header(invoice, observation),
             "supplier": supplier_check,
             "lines": self._check_lines(invoice, observation),
+            "grn": self._check_grn(invoice, observation),
             "ses": self._check_ses(invoice, observation),
         }
         if po_deleted:
@@ -575,7 +608,7 @@ class VerifierMatchingAgent:
         result = FAIL if FAIL in counted else UNKNOWN if UNKNOWN in counted else PASS
 
         reasons = list(checks["po"]["reason_codes"])
-        for name in ("supplier", "lines", "ses"):
+        for name in ("supplier", "lines", "grn", "ses"):
             reasons += [r for r in checks[name]["reason_codes"] if r not in reasons]
         missing: list[str] = []
         for check in checks.values():
@@ -651,9 +684,20 @@ class VerifierMatchingAgent:
                 "line_matching",
                 say(
                     "STEP_LINES_OK",
-                    "{matched} of {total} invoice lines matched PO service lines.",
+                    "{matched} of {total} invoice lines matched PO lines.",
                     matched=compared,
                     total=compared,
+                ),
+            ),
+            _verdict_step(
+                "GRN_LOOKUP",
+                "Goods receipt",
+                checks["grn"],
+                "grn_lookup",
+                say("STEP_GRN_OK", "Goods receipts cover the quantity billed."),
+                say(
+                    "STEP_GRN_NOT_REQUIRED",
+                    "No goods receipt is required for this PO.",
                 ),
             ),
             _verdict_step(
@@ -752,6 +796,7 @@ class VerifierMatchingAgent:
             ),
             _not_reached("PO_HEADER", "PO details", "po_details"),
             _not_reached("LINE_MATCHING", "G/L & matching", "line_matching"),
+            _not_reached("GRN_LOOKUP", "Goods receipt", "grn_lookup"),
             _not_reached("SES_LOOKUP", "SES lookup", "ses_lookup"),
             _not_reached("SES_REQUEST", "SES request", "ses_request"),
             *self._discovery(searchable, only_po=only_po),
@@ -759,7 +804,7 @@ class VerifierMatchingAgent:
         missing = ["po_number"]
         unknown = {
             n: _result(UNKNOWN, ["PO_NUMBER_MISSING"], missing)
-            for n in ("po", "lines", "ses")
+            for n in ("po", "lines", "grn", "ses")
         }
         reasons = ["PO_NUMBER_MISSING"] + supplier_check["reason_codes"]
         legacy = _legacy(
@@ -815,7 +860,7 @@ class VerifierMatchingAgent:
         not_needed = say("STEP_PO_NOT_NEEDED_FOUND", "Not needed: the PO was found in SAP.")
         merged: list[Step] = []
         for step in steps:
-            if step.code in {"PO_LOOKUP", "PO_REQUEST", "PO_HEADER", "SES_LOOKUP", "SES_REQUEST"}:
+            if step.code in {"PO_LOOKUP", "PO_REQUEST", "PO_HEADER", "GRN_LOOKUP", "SES_LOOKUP", "SES_REQUEST"}:
                 if step.code == "PO_LOOKUP":
                     step = replace(ran["PO_LOOKUP"], reason=used)
                 else:
@@ -1015,7 +1060,7 @@ class VerifierMatchingAgent:
         self, invoice: dict[str, Any], po_number: str, started: float
     ) -> AgentResult:
         reason = ["PO_NOT_FOUND_IN_SAP"]
-        unknown = {n: _result(UNKNOWN, reason, []) for n in ("po", "lines", "ses")}
+        unknown = {n: _result(UNKNOWN, reason, []) for n in ("po", "lines", "grn", "ses")}
         steps = (
             _step(
                 code="PO_LOOKUP",
@@ -1042,6 +1087,7 @@ class VerifierMatchingAgent:
             ),
             _not_reached("PO_HEADER", "PO details", "po_details"),
             _not_reached("LINE_MATCHING", "G/L & matching", "line_matching"),
+            _not_reached("GRN_LOOKUP", "Goods receipt", "grn_lookup"),
             _not_reached("SES_LOOKUP", "SES lookup", "ses_lookup"),
             _not_reached("SES_REQUEST", "SES request", "ses_request"),
             *self._discovery(invoice),
@@ -1057,7 +1103,7 @@ class VerifierMatchingAgent:
     ) -> AgentResult:
         reason = list(failure["reason_codes"])
         missing = list(failure["missing_evidence"])
-        checks = {n: failure for n in ("po", "lines", "ses")}
+        checks = {n: failure for n in ("po", "lines", "grn", "ses")}
         incomplete = say(
             "STEP_PO_LOOKUP_INCOMPLETE",
             "PO lookup did not complete: {reason}.",
@@ -1088,6 +1134,9 @@ class VerifierMatchingAgent:
             ),
             _verdict_step(
                 "LINE_MATCHING", "G/L & matching", failure, "line_matching", not_checked
+            ),
+            _verdict_step(
+                "GRN_LOOKUP", "Goods receipt", failure, "grn_lookup", not_checked
             ),
             _verdict_step(
                 "SES_LOOKUP", "SES lookup", failure, "ses_lookup", not_checked
@@ -1632,7 +1681,13 @@ class VerifierMatchingAgent:
         po_lines = [
             line for line in observation["service_lines"] if not line.get("is_deleted")
         ]
-        if not po_lines:
+        goods = [
+            item
+            for item in observation.get("goods_receipt_lines") or []
+            if item.get("goods_receipt_expected")
+        ]
+        billed: dict[str, Decimal] = {}  # per goods item: it may be billed on several lines
+        if not po_lines and not goods:
             return _result(UNKNOWN, ["PO_HAS_NO_SERVICE_LINES"], ["po_service_lines"])
         invoice_lines = [
             line for line in (invoice.get("line_items") or []) if isinstance(line, dict)
@@ -1657,7 +1712,28 @@ class VerifierMatchingAgent:
                 rows.append(row)
                 continue
             index, how = self._find_po_line(line, amount, po_lines, used)
-            if index is None:
+            item = (
+                _match_po_item(line, goods, not po_lines and len(invoice_lines) == 1)
+                if index is None
+                else None
+            )
+            if item is not None:
+                billed[item["item"]] = billed.get(item["item"], Decimal("0")) + amount
+                value = _decimal(item.get("net_value"))
+                row.update(
+                    po_item=item["item"],
+                    po_amount=item.get("net_value"),
+                    matched_by="po_item",
+                )
+                if value is None:
+                    row.update(result=UNKNOWN, reason="LINE_AMOUNT_MISSING")
+                    unknown = True
+                elif billed[item["item"]] > value + self.tolerance:
+                    row.update(result=FAIL, reason="LINE_EXCEEDS_PO_LINE")
+                    reasons.append("LINE_EXCEEDS_PO_LINE")
+                else:
+                    row["result"] = PASS
+            elif index is None:
                 row.update(result=FAIL, reason="LINE_NOT_ON_PO")
                 reasons.append("LINE_NOT_ON_PO")
             else:
@@ -1675,6 +1751,10 @@ class VerifierMatchingAgent:
                     reasons.append("LINE_EXCEEDS_PO_LINE")
                 else:
                     row["result"] = PASS
+            for code in self._price_problems(line, item, row):
+                if row.get("result") != FAIL:
+                    row.update(result=FAIL, reason=code)
+                reasons.append(code)
             rows.append(row)
         status = FAIL if reasons else UNKNOWN if unknown else PASS
         codes = list(
@@ -1683,6 +1763,26 @@ class VerifierMatchingAgent:
         return _result(
             status, codes, ["invoice_line_amount"] if unknown else [], lines=rows
         )
+
+    def _price_problems(
+        self,
+        line: Mapping[str, Any],
+        item: Mapping[str, Any] | None,
+        row: dict[str, Any],
+    ) -> list[str]:
+        """A goods line's unit price must not be above the PO's (a lower price passes). A line
+        without a unit price is not checked. Service lines are not compared by price: their units
+        may differ."""
+        price = _decimal(line.get("unit_price"))
+        po_price = _decimal((item or {}).get("unit_price"))
+        problems: list[str] = []
+        if price is not None:
+            row["unit_price"] = str(price)
+        if po_price is not None:
+            row["po_unit_price"] = str(po_price)
+        if price is not None and po_price is not None and price > po_price + self.tolerance:
+            problems.append("LINE_PRICE_ABOVE_PO")
+        return problems
 
     def _find_po_line(
         self,
@@ -1718,6 +1818,113 @@ class VerifierMatchingAgent:
                 ):
                     return i, "description"
         return None, ""
+
+    # ------------------------------------------------------------------ goods receipt (GRN)
+    def _check_grn(
+        self, invoice: dict[str, Any], observation: dict[str, Any]
+    ) -> dict[str, Any]:
+        """For PO lines that expect goods, the quantity billed must not exceed the quantity still
+        open: received (net of reversals), less what SAP has invoiced, less what was approved in
+        this application and is not in SAP yet. An invoice line is matched to a PO item by item number,
+        then description, else the only goods line when both sides have just one line."""
+        if "goods_receipt_lines" not in observation:
+            return _result(NOT_RUN)
+        po_lines = observation["goods_receipt_lines"]
+        goods = [p for p in po_lines if p.get("goods_receipt_expected")]
+        if not goods:
+            return _result(NOT_APPLICABLE)
+        invoice_lines = [
+            line for line in (invoice.get("line_items") or []) if isinstance(line, dict)
+        ]
+        if not invoice_lines:
+            return _result(UNKNOWN, ["INVOICE_LINES_MISSING"], ["invoice_line_items"])
+
+        billed: dict[str, Decimal] = {}
+        unknown: list[str] = []
+        for line in invoice_lines:
+            match = _match_po_item(line, po_lines, len(invoice_lines) == 1)
+            if match is None:
+                unknown.append("GRN_LINE_NOT_MATCHED")
+                continue
+            if not match.get("goods_receipt_expected"):
+                continue  # a service line on the same PO: the SES check covers it
+            quantity = _decimal(line.get("quantity"))
+            if quantity is None:
+                unknown.append("GRN_QUANTITY_MISSING")
+                continue
+            billed[match["item"]] = billed.get(match["item"], Decimal("0")) + quantity
+
+        approved, unreadable = self._approved_quantities(invoice, observation, po_lines)
+        rows: list[dict[str, Any]] = []
+        failed: list[str] = []
+        for po_line in goods:
+            if po_line["item"] not in billed:
+                continue
+            quantity = billed[po_line["item"]]
+            received = _decimal(po_line.get("received_quantity"))
+            in_sap = _decimal(po_line.get("invoiced_quantity", "0"))
+            here = approved.get(po_line["item"], Decimal("0"))
+            row = {
+                "po_item": po_line["item"],
+                "billed_quantity": str(quantity),
+                "received_quantity": po_line.get("received_quantity"),
+                "invoiced_in_sap": po_line.get("invoiced_quantity", "0"),
+                "approved_not_in_sap": str(here),
+                "invoiced_references": po_line.get("invoiced_references") or [],
+            }
+            rows.append(row)
+            if received is None or in_sap is None or po_line["item"] in unreadable:
+                unknown.append("GRN_QUANTITY_MISSING")
+                continue
+            open_quantity = received - in_sap - here
+            row["open_quantity"] = str(open_quantity)
+            if received <= 0:
+                failed.append("NO_GOODS_RECEIPT")
+            elif quantity > received:
+                failed.append("INVOICE_QTY_EXCEEDS_RECEIVED")
+            elif quantity > open_quantity:
+                failed.append("GOODS_ALREADY_INVOICED")
+        codes = list(dict.fromkeys(failed + unknown))
+        status = FAIL if failed else UNKNOWN if unknown else PASS
+        return _result(
+            status, codes, ["goods_receipt_quantity"] if unknown else [], lines=rows
+        )
+
+    def _approved_quantities(
+        self,
+        invoice: Mapping[str, Any],
+        observation: Mapping[str, Any],
+        po_lines: list[dict[str, Any]],
+    ) -> tuple[dict[str, Decimal], set[str]]:
+        """Quantity per PO item on invoices approved here (sent by AP Core) that SAP does not
+        hold yet. Also the items whose total cannot be known."""
+
+        def key(value: Any) -> str:
+            return _text(value).lstrip("0").casefold()
+
+        po = key(observation.get("po_number") or invoice.get("po_number"))
+        in_sap = {key(ref) for p in po_lines for ref in p.get("invoiced_references") or []}
+        totals: dict[str, Decimal] = {}
+        unreadable: set[str] = set()
+        for prior in invoice.get("prior_invoices") or []:
+            number = key(prior.get("invoice_number"))
+            if key(prior.get("po_number")) != po or (number and number in in_sap):
+                continue  # another PO, or already counted from SAP
+            lines = [l for l in prior.get("line_items") or [] if isinstance(l, dict)]
+            sign = -1 if prior.get("document_type") == "credit_note" else 1
+            if not lines:
+                unreadable.update(p["item"] for p in po_lines)
+            for line in lines:
+                match = _match_po_item(line, po_lines, len(lines) == 1)
+                quantity = _decimal(line.get("quantity"))
+                if match is None:
+                    unreadable.update(p["item"] for p in po_lines)
+                elif quantity is None:
+                    unreadable.add(match["item"])
+                else:
+                    item = match["item"]
+                    totals[item] = totals.get(item, Decimal("0")) + sign * abs(quantity)
+        return totals, unreadable
 
     # ------------------------------------------------------------------ service entry sheet
     def _check_ses(
@@ -1773,10 +1980,32 @@ class VerifierMatchingAgent:
                 return _result(
                     FAIL, ["SES_NOT_ACCEPTED"], sheets=summary, referenced=reference
                 )
-            return _result(PASS, sheets=summary, referenced=reference)
-        if not any(s.get("is_accepted") for s in sheets):
+            return self._check_ses_amount(
+                invoice, [match], sheets=summary, referenced=reference
+            )
+        accepted = [s for s in sheets if s.get("is_accepted")]
+        if not accepted:
             return _result(FAIL, ["SES_NOT_ACCEPTED"], sheets=summary)
-        return _result(PASS, sheets=summary)
+        return self._check_ses_amount(invoice, accepted, sheets=summary)
+
+    def _check_ses_amount(
+        self,
+        invoice: dict[str, Any],
+        counted: list[dict[str, Any]],
+        **details: Any,
+    ) -> dict[str, Any]:
+        """The invoice net amount must not exceed the value of the accepted sheet(s): the one
+        quoted on the invoice, else all of the PO's. A lower amount passes (part billing)."""
+        invoice_net = _decimal(invoice.get("net_amount"))
+        values = [_decimal(s.get("net_value")) for s in counted]
+        if invoice_net is None or any(v is None for v in values):
+            missing = ["invoice_net_amount"] if invoice_net is None else ["ses_net_value"]
+            return _result(UNKNOWN, ["SES_AMOUNT_MISSING"], missing, **details)
+        total = sum(values, Decimal("0"))
+        details.update(invoice_net_amount=str(invoice_net), ses_net_value=str(total))
+        if invoice_net > total + self.tolerance:
+            return _result(FAIL, ["SES_AMOUNT_EXCEEDED"], **details)
+        return _result(PASS, **details)
 
     # ------------------------------------------------------------------ duplicate invoice
     # DISABLED for now: not called from run(). Re-enable with a DUPLICATE_CHECK step.

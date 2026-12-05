@@ -26,6 +26,7 @@ EXTRA_HEADER_FIELDS = (
     "iban",
     "bank_account",
     "bank_key",
+    "service_entry_sheet",
     "tax_rate",
     "discount_amount",
     "shipping_amount",
