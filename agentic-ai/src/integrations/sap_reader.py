@@ -189,7 +189,10 @@ COLUMNS: dict[str, dict[str, str]] = {
 
 # SAP stores these keys zero-padded; Excel often drops the leading zeros. (table, field) -> width.
 KEY_WIDTH: dict[tuple[str, str], int] = {
-    ("vendor", "vendor_id"): 0,  # LFA1 Supplier is kept exactly as in the file (0000100001)
+    (
+        "vendor",
+        "vendor_id",
+    ): 0,  # LFA1 Supplier is kept exactly as in the file (0000100001)
     ("bank", "vendor_id"): 10,
     ("invoice", "vendor_id"): 10,
     ("po_header", "po"): 10,
@@ -314,13 +317,12 @@ class SAPReader:
 
     def get_vendor_master(self, vendor_id: str) -> dict[str, Any] | None:
         """LFA1 by LIFNR with the fields the PO supplier check needs: NAME1, STCD1/2, LAND1,
-        LOEVM, SPERR, SPERM. Matches with or without leading zeros, since exports differ."""
+        LOEVM, SPERR, SPERM. Matches with or without leading zeros, since exports differ.
+        """
         wanted = clean_text(vendor_id).lstrip("0")
         if not wanted:
             return None
-        rows = [
-            r for r in self._vendor_rows() if r["vendor_id"].lstrip("0") == wanted
-        ]
+        rows = [r for r in self._vendor_rows() if r["vendor_id"].lstrip("0") == wanted]
         log.info(
             "SAP | get_vendor_master | vendor_id=%s | matches=%d", vendor_id, len(rows)
         )
@@ -377,7 +379,11 @@ class SAPReader:
             }
         if keys or (norm(account) and norm(bank_key)):
             for bank in self._tables.rows("bank"):
-                by_iban = (bank["bank_country"], bank["bank_key"], bank["account"]) in keys
+                by_iban = (
+                    bank["bank_country"],
+                    bank["bank_key"],
+                    bank["account"],
+                ) in keys
                 by_account = (
                     bool(norm(account) and norm(bank_key))
                     and norm(bank["account"]).lstrip("0") == norm(account).lstrip("0")
@@ -492,7 +498,9 @@ class SAPReader:
 
         missing: list[str] = release["missing_tables"]
 
-        def optional(name: str, table: str, **where: str) -> list[dict[str, str]] | None:
+        def optional(
+            name: str, table: str, **where: str
+        ) -> list[dict[str, str]] | None:
             try:
                 return self._tables.rows(table, **where)
             except ODataError as exc:
@@ -500,7 +508,9 @@ class SAPReader:
                     raise
                 if name not in missing:
                     missing.append(name)
-                    log.info("SAP | get_po_release | table=%s | unavailable=%s", name, exc)
+                    log.info(
+                        "SAP | get_po_release | table=%s | unavailable=%s", name, exc
+                    )
                 return None
 
         configured = optional(

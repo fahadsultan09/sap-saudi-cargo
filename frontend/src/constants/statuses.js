@@ -100,10 +100,10 @@ export const AGENT_DISPLAY = {
     label: "Extraction & OCR Engine",
     role: "SAP Layout Reader & Tabular Line Extraction",
   },
-  FINANCE_RULES: {
-    label: "Finance Compliance Rules",
-    role: "Tax, Math, Completeness & Policy Gates",
-  },
+  // FINANCE_RULES: {
+  //   label: "Finance Compliance Rules",
+  //   role: "Tax, Math, Completeness & Policy Gates",
+  // },
   VERIFIER: {
     label: "SAP Master Data & PO Verifier",
     role: "SAP OData PO Matching, SES Audit & Duplicate Checks",

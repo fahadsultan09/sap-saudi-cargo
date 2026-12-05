@@ -126,6 +126,7 @@ LINE_STATUS: dict[StrEnum, Status] = {
 
 class CheckOutcome(StrEnum):
     PASSED = "PASSED"
+    WARNING = "WARNING"  # passed with something to look at: does not block
     FAILED = "FAILED"
     NOT_CHECKED = "NOT_CHECKED"
     NOT_APPLICABLE = "NOT_APPLICABLE"
@@ -133,12 +134,14 @@ class CheckOutcome(StrEnum):
 
 CHECK_STATUS: dict[StrEnum, Status] = {
     CheckOutcome.PASSED: Status.SUCCESS,
+    CheckOutcome.WARNING: Status.SUCCESS,
     CheckOutcome.FAILED: Status.FAILED,
     CheckOutcome.NOT_CHECKED: Status.SKIPPED,  # not checked: shown, does not block
     CheckOutcome.NOT_APPLICABLE: Status.SKIPPED,
 }
 CHECK_OUTCOME_BY_VERDICT: dict[str, CheckOutcome] = {
     "PASS": CheckOutcome.PASSED,
+    "WARNING": CheckOutcome.WARNING,
     "FAIL": CheckOutcome.FAILED,
     "NOT_CHECKED": CheckOutcome.NOT_CHECKED,
     "NOT_APPLICABLE": CheckOutcome.NOT_APPLICABLE,
@@ -1105,7 +1108,7 @@ class ScannerExtractionAgent:
         else:
             outcome = CHECK_OUTCOME_BY_VERDICT.get(verdict, CheckOutcome.NOT_CHECKED)
             status_map = CHECK_STATUS
-        return _step(
+        step = _step(
             code=code,
             label=label,
             outcome=outcome,
@@ -1118,6 +1121,7 @@ class ScannerExtractionAgent:
                 "details": dict(getattr(check, "details", None) or {}),
             },
         )
+        return replace(step, needs_review=True) if verdict == "WARNING" else step
 
     # ---- result assembly ------------------------------------------------------------------
     def _failed_extraction(
@@ -1218,6 +1222,8 @@ class ScannerExtractionAgent:
             src.get("tax_amount"),
             src.get("total_amount"),
             line_totals,
+            discount=src.get("discount_amount"),
+            freight=src.get("shipping_amount"),
         )
         logger.info(
             "SCANNER | stage=ARITHMETIC_CHECK | event=completed | duration_ms=%d | results=%s",

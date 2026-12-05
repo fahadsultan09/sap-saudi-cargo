@@ -150,7 +150,11 @@ def _replay(orchestrator: Any, resume: dict[str, Any]) -> None:
     scanner = state["scanner"]
     # Values a person corrected in AP Core while the case was waiting replace the extracted ones.
     source = scanner["data"]["converted"]["invoice_source"]
-    source.update({k: v for k, v in (resume.get("fields") or {}).items() if v})
+    corrected = {k: v for k, v in (resume.get("fields") or {}).items() if v}
+    typed_po = bare_po_number(corrected.get("po_number"))
+    if typed_po and typed_po != bare_po_number(source.get("po_number")):
+        source["po_source"] = "USER"
+    source.update(corrected)
     orchestrator.classifier = _Replay(_agent_result(classifier))
     orchestrator.scanner = _Replay(_agent_result(scanner))
 
@@ -232,6 +236,17 @@ def _response(result: Any) -> dict[str, Any]:
         None,
     )
 
+    # The PO printed on the invoice, else the one found in SAP; po_source says which.
+    invoice_po = bare_po_number(invoice.get("po_number")) or None
+    suggested_po = (result.validation.get("po_suggestion") or {}).get("po_number")
+    po_source = (
+        (invoice.get("po_source") or "INVOICE")
+        if invoice_po
+        else "SAP"
+        if suggested_po
+        else None
+    )
+
     # AP Core's schema is deliberately explicit.
     fields = {
         "invoice_number": invoice.get("invoice_number") or None,
@@ -241,7 +256,8 @@ def _response(result: Any) -> dict[str, Any]:
         "company_code": invoice.get("company_code") or po_company_code or None,
         "currency": invoice.get("currency") or None,
         "total_amount": invoice.get("total_amount") or None,
-        "po_number": bare_po_number(invoice.get("po_number")) or None,
+        "po_number": invoice_po or suggested_po,
+        "po_source": po_source,
         "company_name": invoice.get("company_name") or None,
         "net_amount": invoice.get("net_amount") or None,
         "tax_amount": invoice.get("tax_amount") or None,

@@ -70,13 +70,13 @@ function AgentIcon({ agentKey, className = "" }) {
           <line x1="7" y1="12" x2="17" y2="12"></line>
         </svg>
       );
-    case "FINANCE_RULES":
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="M12 2v20"></path>
-          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-        </svg>
-      );
+    // case "FINANCE_RULES":
+    //   return (
+    //     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    //       <path d="M12 2v20"></path>
+    //       <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+    //     </svg>
+    //   );
     case "VERIFIER":
       return (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -226,6 +226,9 @@ export default function Review({ session, clientConfig, showToast }) {
   useMemo(() => (row ? buildPipeline(row) : []), [row]);
   const reasons = row ? reviewReasons(row) : [];
 
+  const poSourceNote =
+    row?.fields?.po_source === "SAP" ? " (from SAP, not on the invoice)" : "";
+
   const title = row?.invoice_number || row?.file_name || (caseId ? `Case ${caseId.slice(0, 8)}` : "Case");
   const supplier = row?.supplier_name || APP_COPY.common.unknownSupplier;
   const currency = row?.currency || "";
@@ -243,7 +246,7 @@ export default function Review({ session, clientConfig, showToast }) {
       row?.validation?.verifier_matching?.steps ||
       row?.validation?.matching?.steps ||
       []
-    ).find((s) => s.step === "line_matching");
+    ).find((s) => String(s.code || s.step || "").toLowerCase() === "line_matching");
     if (Array.isArray(lineMatchingStep?.details?.lines) && lineMatchingStep.details.lines.length > 0) {
       return lineMatchingStep.details.lines;
     }
@@ -252,11 +255,11 @@ export default function Review({ session, clientConfig, showToast }) {
         invoice_line: i + 1,
         description: it.description || `Item ${i + 1}`,
         amount: it.total_amount ?? it.net_amount ?? it.unit_price,
-        po_item: it.item_number || "",
+        po_item: "",
         service_line: "",
-        po_amount: it.total_amount ?? it.net_amount ?? it.unit_price,
-        matched_by: "Extracted Line",
-        result: "PASS",
+        po_amount: null,
+        matched_by: "Not matched to PO",
+        result: "UNKNOWN",
       }));
     }
     return [];
@@ -291,8 +294,8 @@ export default function Review({ session, clientConfig, showToast }) {
           action === "review"
             ? "Marked reviewed — ready for approval"
             : action === "flag"
-            ? "Exception flagged for review"
-            : "Extraction re-queued"
+              ? "Exception flagged for review"
+              : "Extraction re-queued"
         );
         await load();
       } else {
@@ -309,15 +312,15 @@ export default function Review({ session, clientConfig, showToast }) {
             : current.kind === "approve"
               ? "Invoice Approved"
               : current.kind === "return"
-              ? "Invoice Sent Back"
-              : "Invoice Rejected",
+                ? "Invoice Sent Back"
+                : "Invoice Rejected",
           message: firstApproval
             ? "The PO checks are now running."
             : current.kind === "approve"
               ? "Decision recorded and queued for SAP posting."
               : current.kind === "return"
-              ? "Invoice returned to Processor for correction."
-              : "Invoice rejected and closed.",
+                ? "Invoice returned to Processor for correction."
+                : "Invoice rejected and closed.",
         });
         showToast?.(
           firstApproval
@@ -389,7 +392,7 @@ export default function Review({ session, clientConfig, showToast }) {
             <div className="ref-case-ref-info">
               {title}
               {row?.created_by ? ` · Submitted by ${row.created_by}` : ""}
-              {row?.po_number ? ` · PO ${row.po_number}` : ""}
+              {row?.po_number ? ` · PO ${row.po_number}${poSourceNote}` : ""}
             </div>
           </div>
 
@@ -598,7 +601,7 @@ export default function Review({ session, clientConfig, showToast }) {
 
                         {agentKey === "SCANNER" && step.status !== "pending" && !step.details?.placeholder && (
                           <div style={{ marginTop: "1rem" }}>
-                            <ExtractionPanels row={row} onViewDocument={() => setShowSourcesModal(true)} />
+                            <ExtractionPanels row={row} steps={step.steps || step.details?.steps || []} onViewDocument={() => setShowSourcesModal(true)} />
                             {norm.subSteps.length > 0 && (
                               <div className="nfl-substep-strip">
                                 {norm.subSteps.map((sub, sIdx) => {
@@ -615,7 +618,7 @@ export default function Review({ session, clientConfig, showToast }) {
                           </div>
                         )}
 
-                        {agentKey === "FINANCE_RULES" && Array.isArray(step.details?.rules) && step.details.rules.length > 0 && (
+                        {/* {agentKey === "FINANCE_RULES" && Array.isArray(step.details?.rules) && step.details.rules.length > 0 && (
                           <table className="nfl-rules-table">
                             <thead>
                               <tr>
@@ -637,8 +640,8 @@ export default function Review({ session, clientConfig, showToast }) {
                                         {rule.observed == null
                                           ? "—"
                                           : typeof rule.observed === "string"
-                                          ? humanizeSummaryText(rule.observed)
-                                          : String(rule.observed)}
+                                            ? humanizeSummaryText(rule.observed)
+                                            : String(rule.observed)}
                                       </span>
                                     </td>
                                     <td style={{ textAlign: "right" }}>
@@ -652,7 +655,7 @@ export default function Review({ session, clientConfig, showToast }) {
                               })}
                             </tbody>
                           </table>
-                        )}
+                        )} */}
 
                         {agentKey === "VERIFIER" && (() => {
                           const legacySteps =
@@ -662,16 +665,16 @@ export default function Review({ session, clientConfig, showToast }) {
                           const verifierSteps = norm.subSteps.length > 0
                             ? norm.subSteps
                             : legacySteps.map((s) => ({
-                                key: String(s?.step || s?.code || "").toLowerCase(),
-                                rawCode: s?.step || s?.code || "",
-                                label: s?.label || "",
-                                status: s?.status || s?.outcome || "UNKNOWN",
-                                outcome: s?.outcome || s?.status || "UNKNOWN",
-                                message: s?.message || s?.reason || "",
-                                issues: Array.isArray(s?.issues) ? s.issues : [],
-                                details: s?.details || s?.detail || {},
-                                success: s?.success,
-                              }));
+                              key: String(s?.step || s?.code || "").toLowerCase(),
+                              rawCode: s?.step || s?.code || "",
+                              label: s?.label || "",
+                              status: s?.status || s?.outcome || "UNKNOWN",
+                              outcome: s?.outcome || s?.status || "UNKNOWN",
+                              message: s?.message || s?.reason || "",
+                              issues: Array.isArray(s?.issues) ? s.issues : [],
+                              details: s?.details || s?.detail || {},
+                              success: s?.success,
+                            }));
                           const checks =
                             norm.checks ||
                             row?.validation?.verifier_matching?.checks ||
@@ -711,10 +714,10 @@ export default function Review({ session, clientConfig, showToast }) {
                                       vStep.status === "PASS" || vStep.status === "SUCCESS" || vStep.success === true
                                         ? "pass"
                                         : vStep.status === "NOT_IMPLEMENTED" || vStep.outcome === "NOT_RUN"
-                                        ? "not_implemented"
-                                        : vStep.status === "FAIL" || vStep.status === "FAILED"
-                                        ? "fail"
-                                        : "unknown";
+                                          ? "not_implemented"
+                                          : vStep.status === "FAIL" || vStep.status === "FAILED"
+                                            ? "fail"
+                                            : "unknown";
                                     const linesCount = vStep.details?.lines?.length;
                                     const sesSheet = vStep.details?.sheets?.[0];
                                     const isPoStep = vStep.key === "po_lookup";
@@ -881,8 +884,8 @@ export default function Review({ session, clientConfig, showToast }) {
                                     const rawTarget = Array.isArray(act.for)
                                       ? act.for.map((item) => FIELD_LABELS[item] || humanizeCode(item)).join(", ")
                                       : act.for
-                                      ? FIELD_LABELS[act.for] || humanizeCode(act.for)
-                                      : "";
+                                        ? FIELD_LABELS[act.for] || humanizeCode(act.for)
+                                        : "";
                                     const baseLabel = act.label || humanizeCode(act.action || "Review");
                                     const isDuplicateLabel =
                                       act.label &&
@@ -1160,7 +1163,7 @@ export default function Review({ session, clientConfig, showToast }) {
                     <p><strong>Source Channel:</strong> {humanizeCode(row?.source || "frontend")}</p>
                     <p><strong>Submitted By:</strong> {row?.created_by || "—"}</p>
                     <p><strong>Received At:</strong> {row?.created_at ? new Date(row.created_at).toLocaleString() : "—"}</p>
-                    <p><strong>PO Reference:</strong> {row?.po_number || "—"}</p>
+                    <p><strong>PO Reference:</strong> {row?.po_number || "—"}{poSourceNote}</p>
                     {row?.sha256 && (
                       <p className="ref-source-sha"><strong>SHA-256:</strong> {row.sha256}</p>
                     )}
@@ -1190,7 +1193,7 @@ export default function Review({ session, clientConfig, showToast }) {
               <div className="ref-po-summary-grid">
                 <div>
                   <div className="ref-po-meta-label">PO Number</div>
-                  <div className="ref-po-meta-val">{row?.po_number || "—"}</div>
+                  <div className="ref-po-meta-val">{row?.po_number || "—"}{poSourceNote}</div>
                 </div>
                 <div>
                   <div className="ref-po-meta-label">Company Code</div>
@@ -1217,7 +1220,7 @@ export default function Review({ session, clientConfig, showToast }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {matchedLines.length > 0 ? (
+                  {row?.po_number && matchedLines.length > 0 ? (
                     matchedLines.map((line, idx) => (
                       <tr key={idx}>
                         <td>{line.po_item || `000${(idx + 1) * 10}`}</td>

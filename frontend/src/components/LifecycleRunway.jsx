@@ -78,7 +78,7 @@ const PHASES = [
     system: "Compliance Rules",
     icon: "validation",
     steps: [
-      { idx: 3, label: "Rules Checked" },
+      { idx: 3, label: "Rules Validated" },
       { idx: 4, label: "First Approval" },
     ],
   },

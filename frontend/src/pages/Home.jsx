@@ -11,7 +11,7 @@ import "../styles/Home.css";
 const AGENTS = [
   { key: "CLASSIFIER", number: "01", label: "Classifier", description: "Document identification", icon: "◈" },
   { key: "SCANNER", number: "02", label: "Scanner", description: "OCR & data extraction", icon: "▤" },
-  { key: "FINANCE_RULES", number: "03", label: "Finance Rules", description: "Tax & confidence triage", icon: "∑" },
+  // { key: "FINANCE_RULES", number: "03", label: "Finance Rules", description: "Tax & confidence triage", icon: "∑" },
   { key: "VERIFIER", number: "04", label: "Verifier", description: "Supplier & PO matching", icon: "✓" },
   { key: "SOURCE_CHECK", number: "05", label: "Source Check", description: "SAP master & audit check", icon: "⌘" },
   { key: "RECONCILER", number: "06", label: "Reconciler", description: "Three-way reconciliation", icon: "⇄" },
@@ -126,7 +126,7 @@ export default function Home({ session, clientConfig }) {
   const agentCounts = {
     CLASSIFIER: totalCases,
     SCANNER: actionableCount,
-    FINANCE_RULES: blockerStats.lowConfidence + blockerStats.missingFields,
+    // FINANCE_RULES: blockerStats.lowConfidence + blockerStats.missingFields,
     VERIFIER: blockerStats.missingPo,
     SOURCE_CHECK: blockerStats.missingPo,
     RECONCILER: clearedCount,
@@ -261,7 +261,8 @@ export default function Home({ session, clientConfig }) {
           {AGENTS.map((agent, index) => {
             const count = agentCounts[agent.key] ?? 0;
             const isFlagged =
-              ["SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK"].includes(agent.key) &&
+              // ["SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK"].includes(agent.key) &&
+              ["SCANNER", "VERIFIER", "SOURCE_CHECK"].includes(agent.key) &&
               count > 0;
 
             return (

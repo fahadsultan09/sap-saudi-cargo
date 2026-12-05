@@ -58,6 +58,7 @@ def _step_view(step: Any) -> dict[str, Any]:
         "status": step.status.value,
         "outcome": str(step.outcome),  # a plain string on a replayed step
         "reason": step.reason,
+        "needs_review": step.needs_review,
         "detail": dict(step.detail),
     }
 
@@ -132,6 +133,7 @@ _NO_PO_STEPS = (
     ("SUPPLIER_ID", "Supplier identification"),
     ("PO_SUPPLIER", "PO supplier"),
     ("PO_HEADER", "PO details"),
+    ("PO_RELEASE", "PO release"),
     ("LINE_MATCHING", "G/L & matching"),
     ("SES_LOOKUP", "SES lookup"),
     ("SES_REQUEST", "SES request"),
@@ -700,6 +702,23 @@ class APAgentOrchestrator:
         if matching:
             validation["verifier_matching"] = matching
 
+        # No PO on the invoice but SAP points to exactly one: it is used as the invoice's PO,
+        # recorded as taken from SAP. The normal checks decide whether it passes.
+        suggestion = (matching or {}).get("suggested_po")
+        if suggestion and not invoice_fields.get("po_number"):
+            invoice_fields["po_number"] = suggestion["po_number"]
+            validation["po_suggestion"] = {
+                **suggestion,
+                "source": "SAP",
+            }
+            logger.warning(
+                "ORCH | stage=PO | event=from_sap | po_number=%s | found_by=%s",
+                suggestion["po_number"],
+                suggestion["found_by"],
+            )
+        else:
+            suggestion = None
+
         # ---------------------------------------------------------
         # SOURCE_CHECK
         # ---------------------------------------------------------
@@ -727,6 +746,15 @@ class APAgentOrchestrator:
                     ),
                     live_po_found=matching.get("po_found"),
                 )
+                if suggestion:
+                    note = say(
+                        "SRC_PO_FROM_SAP",
+                        "PO {po_number} was found in SAP; it is not printed on the invoice.",
+                        po_number=suggestion["po_number"],
+                    )
+                    source_verdict["summary"] = (
+                        f"{note} {source_verdict.get('summary', '')}".strip()
+                    )
 
                 duration_ms = int((time.perf_counter() - started) * 1000)
 

@@ -97,19 +97,19 @@ export const PROCESS_STEPS = [
     role: "Field extraction",
     glyph: "◎",
   },
-  {
-    key: "finance",
-    title: "Finance check",
-    plain: "Vendor, tax, and duplicate checks",
-    detail:
-      "Runs vendor matching, total and tax checks, and a duplicate scan so risky invoices surface for a person.",
-    does: ["Match vendor records", "Check totals vs lines", "Verify tax and currency", "Scan for duplicates"],
-    outcome: "Vendor, totals, and duplicates checked",
-    agent: "FINANCE_RULES",
-    codename: "Ledger",
-    role: "Rules & risk",
-    glyph: "▣",
-  },
+  // {
+  //   key: "finance",
+  //   title: "Finance check",
+  //   plain: "Vendor, tax, and duplicate checks",
+  //   detail:
+  //     "Runs vendor matching, total and tax checks, and a duplicate scan so risky invoices surface for a person.",
+  //   does: ["Match vendor records", "Check totals vs lines", "Verify tax and currency", "Scan for duplicates"],
+  //   outcome: "Vendor, totals, and duplicates checked",
+  //   agent: "FINANCE_RULES",
+  //   codename: "Ledger",
+  //   role: "Rules & risk",
+  //   glyph: "▣",
+  // },
   {
     key: "decide",
     title: "Your review",

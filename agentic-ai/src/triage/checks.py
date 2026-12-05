@@ -1,7 +1,8 @@
 """Business checks for the SCANNER. Pure functions: plain values in, CheckResult out, no I/O.
 
-Each check returns PASS, FAIL, NOT_CHECKED (the data or the SAP lookup was not available) or
-NOT_APPLICABLE. FAIL and NOT_CHECKED block the invoice for review. NOT_APPLICABLE does not.
+Each check returns PASS, WARNING (worth a look), FAIL, NOT_CHECKED (the data or the SAP lookup was
+not available) or NOT_APPLICABLE. FAIL and NOT_CHECKED block the invoice for review. WARNING and
+NOT_APPLICABLE do not.
 """
 
 from __future__ import annotations
@@ -12,12 +13,15 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 PASS = "PASS"
+WARNING = "WARNING"
 FAIL = "FAIL"
 NOT_CHECKED = "NOT_CHECKED"
 NOT_APPLICABLE = "NOT_APPLICABLE"
 BLOCKING = frozenset({FAIL, NOT_CHECKED})
 
 DEFAULT_TOLERANCE = Decimal("0.01")
+# Largest net amount difference treated as rounding: a warning, in the invoice currency.
+ROUNDING_LIMIT = Decimal("1.00")
 SAUDI_COUNTRY = "SA"
 
 
@@ -61,6 +65,9 @@ def check_arithmetic(
     gross: Any,
     line_totals: Sequence[Any],
     tolerance: Decimal = DEFAULT_TOLERANCE,
+    *,
+    discount: Any = None,
+    freight: Any = None,
 ) -> list[CheckResult]:
     n, t, g = _dec(net), _dec(tax), _dec(gross)
     lines = [_dec(x) for x in line_totals]
@@ -69,14 +76,7 @@ def check_arithmetic(
     if n is None or not lines or any(x is None for x in lines):
         results.append(CheckResult("net_amount", NOT_CHECKED, "Line totals or net amount missing"))
     else:
-        total = sum(lines, Decimal("0"))
-        ok = abs(total - n) <= tolerance
-        results.append(CheckResult(
-            "net_amount",
-            PASS if ok else FAIL,
-            "Lines sum to the net amount" if ok else "Lines do not sum to the net amount",
-            {"line_sum": str(total), "net": str(n)},
-        ))
+        results.append(_check_net(sum(lines, Decimal("0")), n, t, _dec(discount), _dec(freight), tolerance))
 
     if n is None or t is None or g is None:
         results.append(CheckResult("gross_amount", NOT_CHECKED, "Net, tax or gross amount missing"))
@@ -89,6 +89,37 @@ def check_arithmetic(
             {"net": str(n), "tax": str(t), "gross": str(g)},
         ))
     return results
+
+
+def _check_net(
+    total: Decimal,
+    net: Decimal,
+    tax: Decimal | None,
+    discount: Decimal | None,
+    freight: Decimal | None,
+    tolerance: Decimal,
+) -> CheckResult:
+    """Lines against the net amount. A difference that is rounding, or is explained by tax in the
+    line amounts or by discount and freight, is a WARNING; any other difference is a FAIL."""
+    details = {"line_sum": str(total), "net": str(net), "difference": str(total - net)}
+
+    def result(status: str, message: str) -> CheckResult:
+        return CheckResult("net_amount", status, message, details)
+
+    def close(value: Decimal) -> bool:
+        return abs(value - net) <= ROUNDING_LIMIT
+
+    if abs(total - net) <= tolerance:
+        return result(PASS, "Lines sum to the net amount")
+    if close(total):
+        return result(WARNING, f"Lines differ from the net amount by {abs(total - net)}: treated as rounding")
+    if tax and close(total - tax):
+        return result(WARNING, f"Line amounts include tax: they equal the net amount after removing tax of {tax}")
+    # Some invoices print a discount as a negative number.
+    less, plus = abs(discount or Decimal("0")), freight or Decimal("0")
+    if (less or plus) and close(total - less + plus):
+        return result(WARNING, f"Lines equal the net amount after discount {less} and freight {plus}")
+    return result(FAIL, "Lines do not sum to the net amount")
 
 
 def check_zatca(supplier_country: Any) -> CheckResult:

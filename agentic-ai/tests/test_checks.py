@@ -641,3 +641,19 @@ def test_odata_po_history_without_codes_is_not_checked():
     assert (
         history["has_receipt"] is None
     )  # no codes configured yet: not checked, not "no receipt"
+
+
+@pytest.mark.parametrize(
+    "lines, extra, status",
+    [
+        (["100.00"], {}, "PASS"),
+        (["100.80"], {}, "WARNING"),  # rounding
+        (["115.00"], {}, "WARNING"),  # line amounts include tax
+        (["110.00"], {"discount": "-10.00"}, "WARNING"),
+        (["90.00"], {"freight": "10.00"}, "WARNING"),
+        (["105.00"], {}, "FAIL"),
+    ],
+)
+def test_net_amount_warns_only_for_small_or_explained_differences(lines, extra, status):
+    r = by_name(check_arithmetic("100.00", "15.00", "115.00", lines, **extra))
+    assert r["net_amount"].status == status

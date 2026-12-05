@@ -57,7 +57,8 @@ Never guess, infer or compute a value that is not on the document.
   "confidence": { "<field name>": number }  // 0 to 1 for each header field above, and one entry "line_items"; how sure you are the value matches the document exactly. Use 0 when the field is not on the document.
 Use null for dashes, hyphens or other placeholder characters.
 Do not fill payment_terms unless the document states terms in words or numbers, such as "net 30" or "due in 30 days".
-Amounts are plain numbers (no currency symbols or thousand separators). Include EVERY line item. Keep text exactly as printed, in its original language."""
+Amounts are plain numbers (no currency symbols or thousand separators). Include EVERY line item.
+A line item's total_amount is its amount BEFORE tax; when the line shows both, use the taxable (pre-tax) value and put the tax in tax_amount. Keep text exactly as printed, in its original language."""
 
 RETRY_CODES = {429, 500, 502, 503, 504}
 

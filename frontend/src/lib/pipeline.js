@@ -1,3 +1,4 @@
+import { humanizeCode } from "../constants/statuses.js";
 import {
   AGENT_ACTIONS,
   APPROVED,
@@ -17,7 +18,7 @@ const AGENT_ALIASES = {
   LENS: "SCANNER",
   CLASSIFIER: "CLASSIFIER",
   SCANNER: "SCANNER",
-  FINANCE_RULES: "FINANCE_RULES",
+  // FINANCE_RULES: "FINANCE_RULES",
   VERIFIER: "VERIFIER",
   SOURCE_CHECK: "SOURCE_CHECK",
   RECONCILER: "RECONCILER",
@@ -31,7 +32,8 @@ function normalizeAgent(name) {
 
 function agentIndex(agent) {
   const norm = normalizeAgent(agent);
-  const order = ["CLASSIFIER", "SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK", "RECONCILER", "PLUMB"];
+  // const order = ["CLASSIFIER", "SCANNER", "FINANCE_RULES", "VERIFIER", "SOURCE_CHECK", "RECONCILER", "PLUMB"];
+  const order = ["CLASSIFIER", "SCANNER", "VERIFIER", "SOURCE_CHECK", "RECONCILER", "PLUMB"];
   const i = order.indexOf(norm);
   return i < 0 ? order.length : i;
 }
@@ -46,7 +48,7 @@ function traceState(status) {
 
 function inferRunningAgent(byAgent, processing) {
   if (!processing) return null;
-  for (const agent of ["CLASSIFIER", "SCANNER", "FINANCE_RULES"]) {
+  for (const agent of ["CLASSIFIER", "SCANNER", "VERIFIER"]) {
     const step = byAgent[agent] || byAgent[agent === "CLASSIFIER" ? "TOWER" : agent === "SCANNER" ? "LENS" : ""];
     if (!step) return agent;
     const state = traceState(step.status);
@@ -225,7 +227,8 @@ export function mapFields(caseRow) {
     caseRow?.field_confidences ||
     null;
   return FIELDS.map((f) => {
-    const value = caseRow?.[f.key] == null ? "" : String(caseRow[f.key]);
+    const raw = caseRow?.[f.key] ?? caseRow?.fields?.[f.key];
+    const value = raw == null ? "" : String(raw);
     let confidence = null;
     if (fieldMap && typeof fieldMap === "object" && fieldMap[f.key] != null) {
       const n = Number(fieldMap[f.key]);
@@ -275,6 +278,7 @@ export function reviewReasons(caseRow) {
     const texts = validation.review_decision?.reasons || [];
     return codes.map((code, i) => REVIEW_REASONS[code] || texts[i] || code);
   }
+
   const combined = [];
   if (validation.triage_review_reason) {
     String(validation.triage_review_reason)
@@ -283,10 +287,25 @@ export function reviewReasons(caseRow) {
       .filter(Boolean)
       .forEach((s) => combined.push(s));
   }
-  if (caseRow?.review_reason && !combined.includes(caseRow.review_reason)) {
-    combined.unshift(caseRow.review_reason);
-  }
-  return combined;
+  const hasBlocking = Array.isArray(validation.blocking) && validation.blocking.length > 0;
+  if (caseRow?.review_reason && !hasBlocking) combined.push(caseRow.review_reason);
+
+  // Blocking codes from the validation payload, e.g. NET_AMOUNT_FAILED
+  (Array.isArray(validation.blocking) ? validation.blocking : []).forEach((code) => {
+    combined.push(REVIEW_REASONS[code] || humanizeCode(code));
+  });
+
+  // Checks that failed or could not be decided
+  const hasPo = Boolean(caseRow?.po_number);
+  Object.entries(validation.checks || {}).forEach(([name, status]) => {
+    const s = String(status).toUpperCase();
+    if (["po", "lines", "ses"].includes(name) && !hasPo) return;
+    if (["FAIL", "FAILED", "UNKNOWN"].includes(s)) {
+      combined.push(`${name.replace(/_/g, " ")} check: ${s.toLowerCase()}`);
+    }
+  });
+
+  return [...new Set(combined)];
 }
 
 /**
@@ -300,8 +319,8 @@ export function normalizeAgentStep(step) {
   const rawSubSteps = Array.isArray(step?.steps)
     ? step.steps
     : Array.isArray(details?.steps)
-    ? details.steps
-    : [];
+      ? details.steps
+      : [];
 
   const subSteps = rawSubSteps.map((s) => ({
     key: String(s?.code || s?.step || "").toLowerCase(),
@@ -334,22 +353,22 @@ export function normalizeAgentStep(step) {
   const statusKey = isFailed
     ? "failed"
     : isNeedsAttn
-    ? "needs_attention"
-    : isWorking
-    ? "working"
-    : isCompleted
-    ? "passed"
-    : "pending";
+      ? "needs_attention"
+      : isWorking
+        ? "working"
+        : isCompleted
+          ? "passed"
+          : "pending";
 
   const statusLabel = isFailed
     ? "Failed"
     : isNeedsAttn
-    ? "Review Required"
-    : isWorking
-    ? "Working"
-    : isCompleted
-    ? "Completed"
-    : "Queued";
+      ? "Review Required"
+      : isWorking
+        ? "Working"
+        : isCompleted
+          ? "Completed"
+          : "Queued";
 
   const rawSummary = step?.summary || step?.reason || "";
   const summary = String(rawSummary).replace(/\.{2,}$/, ".");

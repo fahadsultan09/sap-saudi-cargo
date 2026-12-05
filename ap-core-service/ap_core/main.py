@@ -1515,6 +1515,10 @@ def correct_fields(
         # A person checked the fields against the document, so earlier agent flags no longer apply; AP Core's own rules run again.
         validation = {**loads(row["validation_json"], {}), "blocking": []}
         validation.pop("processor_review", None)
+        if "po_number" in changes and changes["po_number"] != before["po_number"]:
+            # A person's PO replaces whatever was read or suggested.
+            fields["po_source"] = "USER" if changes["po_number"] else None
+            validation.pop("po_suggestion", None)
         return route_case(c, case_id, fields, validation, None)
 
 

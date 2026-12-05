@@ -38,6 +38,8 @@ SOURCE_KEYS = (
     "currency",
     "net_amount",
     "tax_amount",
+    "discount_amount",
+    "shipping_amount",
     "po_number",
     "vendor_number",
 )

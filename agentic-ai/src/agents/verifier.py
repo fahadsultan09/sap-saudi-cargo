@@ -433,6 +433,31 @@ def _legacy(
     }
 
 
+def _suggested_po(
+    history_step: Step,
+    history: Mapping[str, Any] | None,
+    supplier_check: Mapping[str, Any],
+    steps: tuple[Step, ...],
+) -> dict[str, str] | None:
+    """The one PO discovery points to in SAP, or None when there is not exactly one usable PO."""
+
+    def outcome(step: Step) -> str:
+        return str(getattr(step.outcome, "value", step.outcome))
+
+    if history is not None:
+        if history.get("po_deleted") or supplier_check.get("status") == FAIL:
+            return None
+        return {"po_number": history["po_number"], "found_by": "PO_HISTORY"}
+    if outcome(history_step) == "MULTIPLE":
+        return None
+    for step in steps:
+        if step.code == "CANDIDATE_SEARCH" and outcome(step) == "ONE":
+            po_number = _text(step.detail["candidates"][0].get("purchasing_document"))
+            if po_number:
+                return {"po_number": po_number, "found_by": "SUPPLIER_SEARCH"}
+    return None
+
+
 class SAPReadOnlyPort(Protocol):
     """Read-only boundary. Implementations must never write to SAP.
 
@@ -654,7 +679,8 @@ class VerifierMatchingAgent:
     def _no_po(self, invoice: dict[str, Any], started: float) -> AgentResult:
         """Scenario 2 (invoice number -> EKBE -> PO), then Scenario 3 (identify the supplier).
 
-        Nothing found here is assigned to the invoice: the PO stays a candidate to confirm.
+        When exactly one usable PO is found in SAP, it is used as the invoice's PO: the PO,
+        release, line and SES checks run on it and decide the result. Otherwise no PO is assigned.
         """
         history_step, history = self._po_from_history(invoice)
         if history is not None:
@@ -736,19 +762,83 @@ class VerifierMatchingAgent:
             for n in ("po", "lines", "ses")
         }
         reasons = ["PO_NUMBER_MISSING"] + supplier_check["reason_codes"]
-        return self._finish(
-            steps,
-            started,
-            legacy=_legacy(
-                UNKNOWN,
-                reasons,
-                missing,
-                "",
-                [],
-                {**unknown, "supplier": supplier_check},
-                None,
-            ),
+        legacy = _legacy(
+            UNKNOWN,
+            reasons,
+            missing,
+            "",
+            [],
+            {**unknown, "supplier": supplier_check},
+            None,
         )
+        suggestion = _suggested_po(history_step, history, supplier_check, steps)
+        if suggestion:
+            legacy["suggested_po"] = suggestion
+            steps, legacy = self._check_suggested_po(
+                invoice, suggestion["po_number"], supplier_id, steps, legacy, started
+            )
+        return self._finish(steps, started, legacy=legacy)
+
+    def _check_suggested_po(
+        self,
+        invoice: dict[str, Any],
+        po_number: str,
+        supplier_id: str | None,
+        steps: tuple[Step, ...],
+        legacy: dict[str, Any],
+        started: float,
+    ) -> tuple[tuple[Step, ...], dict[str, Any]]:
+        """PO details, release, lines and SES on the PO found in SAP. SAP errors leave them not reached."""
+        try:
+            observation = self.sap_reader.get_purchase_order_context(po_number)
+            if not observation:
+                return steps, legacy
+            # The invoice prints no company code, so the PO's is used, as for a printed PO.
+            assumed = {
+                **invoice,
+                "po_number": po_number,
+                "supplier_id": _text(invoice.get("supplier_id")) or supplier_id,
+                "company_code": _text(invoice.get("company_code"))
+                or observation.get("company_code"),
+            }
+            found = self._found(assumed, po_number, observation, started)
+        except Exception:  # noqa: BLE001 - the flow continues
+            logger.exception("VERIFIER | stage=SUGGESTED_PO | event=failed")
+            return steps, legacy
+
+        ran = {s.code: s for s in found.steps}
+        used = say(
+            "STEP_PO_FOUND_IN_SAP",
+            "PO {po_number} found in SAP and used; it is not printed on the invoice.",
+            po_number=po_number,
+        )
+        not_needed = say("STEP_PO_NOT_NEEDED_FOUND", "Not needed: the PO was found in SAP.")
+        merged: list[Step] = []
+        for step in steps:
+            if step.code in {"PO_LOOKUP", "PO_REQUEST", "PO_HEADER", "SES_LOOKUP", "SES_REQUEST"}:
+                if step.code == "PO_LOOKUP":
+                    step = replace(ran["PO_LOOKUP"], reason=used)
+                else:
+                    step = ran[step.code]
+            elif step.code == "LINE_MATCHING":
+                merged.append(ran["PO_RELEASE"])
+                step = ran[step.code]
+            elif step.code in {"PO_HISTORY", "CANDIDATE_SEARCH"} and step.status is Status.WAITING:
+                # The one PO this search found is the one in use: nothing is left to confirm.
+                step = replace(step, status=Status.SUCCESS, reason=used, issues=())
+            elif step.code == "NON_PO_ELIGIBILITY":
+                step = replace(step, reason=not_needed)
+            merged.append(step)
+
+        logger.info(
+            "VERIFIER | stage=SAP_PO | po=%s | result=%s | lines=%s | ses=%s | release=%s",
+            po_number,
+            found.data["result"],
+            found.data["checks"]["lines"]["status"],
+            found.data["checks"]["ses"]["status"],
+            found.data["checks"]["release"]["status"],
+        )
+        return tuple(merged), {**found.data, "suggested_po": legacy["suggested_po"]}
 
     def _po_from_history(
         self, invoice: dict[str, Any]

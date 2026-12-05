@@ -28,6 +28,7 @@ const ROW_LEVEL_KEYS = [
 ];
 // Columns left out of the line items table: row numbering, and the coding columns the Scanner does not fill.
 const LINE_SKIP_KEYS = new Set([
+  "confidence",
   "id",
   "index",
   "line_number",
@@ -47,7 +48,7 @@ const LINE_PREFERRED = [
   "tax_rate",
   "tax_amount",
 ];
-const LINE_TOTAL_KEYS = ["net_total", "line_total", "net_amount", "amount", "total"];
+const LINE_TOTAL_KEYS = ["total_amount", "net_total", "line_total", "net_amount", "amount", "total"];
 const HEADER_NET_KEYS = ["net_amount", "net_taxable_amount", "taxable_amount", "net_total", "subtotal"];
 const LABELS = { uom: "Unit of measure", unit_of_measure: "Unit of measure", po_number: "PO number" };
 
@@ -153,9 +154,10 @@ const DOT_COLORS = {
   SUCCESS: "var(--ref-green, #15803d)",
   FAILED: "#b91c1c",
   WAITING: "#b45309",
+  WARNING: "#b45309",
   SKIPPED: "#94a3b8",
 };
-const DOT_MARKS = { FAILED: "✕", WAITING: "!", SKIPPED: "–" };
+const DOT_MARKS = { FAILED: "✕", WAITING: "!", WARNING: "!", SKIPPED: "–" };
 
 function CheckDot({ status = "SUCCESS" }) {
   return (
@@ -363,17 +365,20 @@ const BANNER = {
   SUCCESS: { background: "#e8f5ec", color: "#166534" },
   FAILED: { background: "#fee2e2", color: "#b91c1c" },
   WAITING: { background: "#fef3c7", color: "#8a5300" },
+  WARNING: { background: "#fef3c7", color: "#8a5300" },
   SKIPPED: { background: "#f1f5f9", color: "#475569" },
 };
 
 function CheckSection({ step, label, buttonText }) {
   const [open, setOpen] = useState(false);
   const rows = checkRows(step.code, step.detail || {});
+  // A passed step marked for review is a warning: shown in amber, but it does not block.
+  const status = step.status === "SUCCESS" && step.needs_review ? "WARNING" : step.status;
   return (
     <>
       <SummaryRow
         label={label}
-        status={step.status}
+        status={status}
         text={step.reason}
         buttonText={buttonText}
         open={open}
@@ -403,7 +408,7 @@ function CheckSection({ step, label, buttonText }) {
           </div>
           <div
             style={{
-              ...(BANNER[step.status] || BANNER.SKIPPED),
+              ...(BANNER[status] || BANNER.SKIPPED),
               marginTop: "10px",
               padding: "8px 12px",
               borderRadius: "8px",
@@ -481,6 +486,9 @@ export default function ExtractionPanels({ row, steps, onViewDocument }) {
       const cells = {};
       keys.forEach((k) => {
         cells[k] = unwrap(it[k]);
+        if (cells[k].confidence == null && it.confidence != null) {
+          cells[k].confidence = it.confidence;
+        }
       });
       return cells;
     });
@@ -531,9 +539,8 @@ export default function ExtractionPanels({ row, steps, onViewDocument }) {
           <SummaryRow
             label="HEADER FIELDS"
             status={headerStep?.status}
-            text={`Read header fields, ${filled.length} field${filled.length === 1 ? "" : "s"} read${
-              allHigh ? ", all high confidence" : lowCount > 0 ? `, ${lowCount} need a look` : ""
-            }`}
+            text={`Read header fields, ${filled.length} field${filled.length === 1 ? "" : "s"} read${allHigh ? ", all high confidence" : lowCount > 0 ? `, ${lowCount} need a look` : ""
+              }`}
             buttonText="See fields"
             open={showFields}
             onToggle={() => setShowFields((v) => !v)}
@@ -611,9 +618,8 @@ export default function ExtractionPanels({ row, steps, onViewDocument }) {
         <>
           <SummaryRow
             label="LINE ITEMS"
-            text={`Read line items, ${lineData.rows.length} line item${lineData.rows.length === 1 ? "" : "s"} found${
-              linesAllHigh ? ", each with high confidence" : ""
-            }`}
+            text={`Read line items, ${lineData.rows.length} line item${lineData.rows.length === 1 ? "" : "s"} found${linesAllHigh ? ", each with high confidence" : ""
+              }`}
             buttonText="See lines"
             open={showLines}
             onToggle={() => setShowLines((v) => !v)}
