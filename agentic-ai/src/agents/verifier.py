@@ -258,6 +258,8 @@ REASON_TEXT = {
     "SES_NOT_ACCEPTED": "the service entry sheet is not accepted",
     "SES_AMOUNT_EXCEEDED": "the invoice net amount is above the service entry sheet value",
     "SES_AMOUNT_MISSING": "the invoice or service entry sheet amount is missing",
+    "SES_ALREADY_INVOICED": "earlier approved invoices have used the service entry sheet value",
+    "PO_AMOUNT_ALREADY_INVOICED": "earlier approved invoices have used the PO amount",
 }
 
 
@@ -597,6 +599,7 @@ class VerifierMatchingAgent:
             "grn": self._check_grn(invoice, observation),
             "ses": self._check_ses(invoice, observation),
         }
+        self._deduct_billed(invoice, observation, checks)
         if po_deleted:
             checks["po"]["status"] = FAIL
             checks["po"]["reason_codes"].insert(0, "PO_DELETED")
@@ -2006,6 +2009,90 @@ class VerifierMatchingAgent:
         if invoice_net > total + self.tolerance:
             return _result(FAIL, ["SES_AMOUNT_EXCEEDED"], **details)
         return _result(PASS, **details)
+
+    # ------------------------------------------------------------------ amounts already used
+    def _deduct_billed(
+        self,
+        invoice: Mapping[str, Any],
+        observation: Mapping[str, Any],
+        checks: dict[str, dict[str, Any]],
+    ) -> None:
+        """For services, invoices approved here have used part of the entry sheet, PO line and
+        PO values: this invoice must fit in what is left. What it bills against each is kept in
+        checks["po"], for the invoices that follow and the re-check at final approval.
+        Goods are controlled by quantity (see _check_grn)."""
+        live = [l for l in observation.get("service_lines") or [] if not l.get("is_deleted")]
+        if not live:
+            return
+        net = _decimal(invoice.get("net_amount"))
+        if net is None:
+            net = _decimal(invoice.get("total_amount"))
+        # key -> [check it belongs to, billed by this invoice, limit]
+        billed: dict[str, list[Any]] = {}
+
+        def add(key: str, check: str, amount: Decimal | None, limit: Decimal | None) -> None:
+            if amount is None or limit is None:
+                return
+            billed.setdefault(key, [check, Decimal("0"), limit])[1] += abs(amount)
+
+        goods = any(
+            i.get("goods_receipt_expected") for i in observation.get("goods_receipt_lines") or []
+        )
+        if not goods:  # on a mixed PO the total is of the service lines only
+            add("PO", "po", net, _decimal(
+                observation.get("available_amount", observation.get("total_amount"))
+            ))
+        for row in checks["lines"]["details"].get("lines", []):
+            if "service_line" in row:
+                add(
+                    f"LINE {row.get('po_item')}/{row.get('service_line')}",
+                    "lines",
+                    _decimal(row.get("amount")),
+                    _decimal(row.get("po_amount")),
+                )
+
+        def number(value: Any) -> str:
+            return _text(value).lstrip("0")
+
+        sheets = {
+            number(s.get("number")): _decimal(s.get("net_value"))
+            for s in observation.get("service_entry_sheets") or []
+            if s.get("is_accepted") and not s.get("is_deleted")
+        }
+        if sheets and None not in sheets.values():
+            quoted = number(checks["ses"]["details"].get("referenced"))
+            if quoted in sheets:
+                add(f"SHEET {quoted}", "ses", net, sheets[quoted])
+            # invoices that quote no sheet draw on all of them together
+            add("ALL_SHEETS", "ses", net, sum(sheets.values(), Decimal("0")))
+
+        po = number(observation.get("po_number") or invoice.get("po_number"))
+        used: dict[str, Decimal] = {}
+        for prior in invoice.get("prior_invoices") or []:
+            if number(prior.get("po_number")) != po:
+                continue
+            sign = -1 if prior.get("document_type") == "credit_note" else 1
+            for row in prior.get("amounts") or []:
+                value = _decimal(row.get("billed"))
+                if value is not None:
+                    used[row.get("key")] = used.get(row.get("key"), Decimal("0")) + sign * value
+
+        rows = []
+        credit = invoice.get("document_type") == "credit_note"
+        for key, (name, amount, limit) in billed.items():
+            before = used.get(key, Decimal("0"))
+            rows.append(
+                {"key": key, "billed": str(amount), "limit": str(limit), "used": str(before)}
+            )
+            # An amount above the limit on its own is already reported by that check.
+            if credit or before <= 0 or amount > limit + self.tolerance:
+                continue
+            if amount > limit - before + self.tolerance:
+                code = "SES_ALREADY_INVOICED" if name == "ses" else "PO_AMOUNT_ALREADY_INVOICED"
+                checks[name]["status"] = FAIL
+                if code not in checks[name]["reason_codes"]:
+                    checks[name]["reason_codes"].append(code)
+        checks["po"]["details"]["amounts"] = rows
 
     # ------------------------------------------------------------------ duplicate invoice
     # DISABLED for now: not called from run(). Re-enable with a DUPLICATE_CHECK step.

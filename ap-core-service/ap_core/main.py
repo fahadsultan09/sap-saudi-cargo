@@ -1790,7 +1790,7 @@ def _approved_invoices(c, case_id: str, po_number: str | None) -> list[dict]:
 
     marks = ",".join("?" for _ in APPROVED_INVOICE_STATUSES)
     rows = c.execute(
-        f"SELECT invoice_number, po_number, fields_json FROM cases WHERE id<>? AND status IN ({marks})",
+        f"SELECT invoice_number, po_number, fields_json, validation_json FROM cases WHERE id<>? AND status IN ({marks})",
         (case_id, *APPROVED_INVOICE_STATUSES),
     ).fetchall()
     wanted, found = key(po_number), []
@@ -1805,6 +1805,8 @@ def _approved_invoices(c, case_id: str, po_number: str | None) -> list[dict]:
                 "po_number": key(po),
                 "document_type": fields.get("document_type"),
                 "line_items": fields.get("line_items") or [],
+                # what it billed against the PO, its lines and entry sheets
+                "amounts": (loads(other["validation_json"], {}).get("amounts") or {}).get("rows") or [],
             }
         )
     return found
@@ -1860,6 +1862,50 @@ def _require_goods_still_open(c, case_id: str, row, validation: dict) -> None:
                     item=line.get("po_item"),
                     open=str(max(open_quantity, Decimal("0"))),
                     billed=str(line.get("billed_quantity")),
+                ),
+            )
+
+
+def _require_amounts_still_open(c, case_id: str, row, validation: dict) -> None:
+    """The same re-check for services: the amounts billed must still fit in what invoices
+    approved here have left of the entry sheets, PO lines and PO."""
+    checked = validation.get("amounts") or {}
+    if not checked.get("rows") or loads(row["fields_json"], {}).get("document_type") == "credit_note":
+        return
+
+    def number(value) -> str:
+        return str(value or "").strip().lstrip("0").casefold()
+
+    def amount(value) -> Decimal:
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            return Decimal("0")
+
+    marks = ",".join("?" for _ in APPROVED_INVOICE_STATUSES)
+    used: dict[str, Decimal] = {}
+    for other in c.execute(
+        f"SELECT fields_json, validation_json FROM cases WHERE id<>? AND status IN ({marks})",
+        (case_id, *APPROVED_INVOICE_STATUSES),
+    ).fetchall():
+        theirs = loads(other["validation_json"], {}).get("amounts") or {}
+        if number(theirs.get("po_number")) != number(checked.get("po_number")):
+            continue
+        sign = -1 if loads(other["fields_json"], {}).get("document_type") == "credit_note" else 1
+        for item in theirs.get("rows") or []:
+            used[item.get("key")] = used.get(item.get("key"), Decimal("0")) + sign * amount(item.get("billed"))
+
+    for item in checked["rows"]:
+        open_amount = amount(item.get("limit")) - used.get(item.get("key"), Decimal("0"))
+        if amount(item.get("billed")) > open_amount + Decimal("0.01"):
+            raise HTTPException(
+                409,
+                say(
+                    "CORE_AMOUNT_ALREADY_APPROVED",
+                    "{what}: only {open} is still open to bill, this invoice bills {billed}.",
+                    what=str(item.get("key")).replace("_", " ").capitalize(),
+                    open=str(max(open_amount, Decimal("0"))),
+                    billed=str(item.get("billed")),
                 ),
             )
 
@@ -2001,6 +2047,7 @@ def decide(
         # Inside the write transaction, so two approvals cannot both take the same goods.
         if target == "APPROVED":
             _require_goods_still_open(c, case_id, row, validation)
+            _require_amounts_still_open(c, case_id, row, validation)
         if first_gate and target in {"RETURNED", "REJECTED"}:
             validation["first_approval"] = {
                 **(validation.get("first_approval") or {}),

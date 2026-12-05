@@ -509,6 +509,7 @@ class APAgentOrchestrator:
 
         # Invoices already approved in AP Core: their quantities are no longer open to bill.
         invoice_fields["prior_invoices"] = context.get("prior_invoices") or []
+        invoice_fields.setdefault("document_type", classification.get("document_type"))
 
         # The VERIFIER compares the invoice tax ID with LFA1 STCD1/STCD2 of the PO supplier.
         if not invoice_fields.get("supplier_tax_id"):
@@ -661,6 +662,13 @@ class APAgentOrchestrator:
                     validation["grn"] = {
                         "po_number": matching.get("po_number"),
                         "lines": grn_rows,
+                    }
+
+                amount_rows = matching.get("checks", {}).get("po", {}).get("details", {}).get("amounts")
+                if amount_rows:
+                    validation["amounts"] = {
+                        "po_number": matching.get("po_number"),
+                        "rows": amount_rows,
                     }
 
                 for name in ("lines", "grn", "ses"):

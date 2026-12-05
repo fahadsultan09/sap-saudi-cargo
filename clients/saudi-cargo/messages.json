@@ -1688,6 +1688,27 @@
       "type": "error",
       "technical": "the unit price is above the PO price",
       "message": "An invoice line charges a higher unit price than the purchase order."
+    },
+    {
+      "code": "SES_ALREADY_INVOICED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "earlier approved invoices have used the service entry sheet value",
+      "message": "Earlier approved invoices have already used this service entry sheet. This invoice is above what is left."
+    },
+    {
+      "code": "PO_AMOUNT_ALREADY_INVOICED",
+      "agent": "VERIFIER",
+      "type": "error",
+      "technical": "earlier approved invoices have used the PO amount",
+      "message": "Earlier approved invoices have already used this purchase order amount. This invoice is above what is left."
+    },
+    {
+      "code": "CORE_AMOUNT_ALREADY_APPROVED",
+      "agent": "AP_CORE",
+      "type": "error",
+      "technical": "{what}: only {open} is still open to bill, this invoice bills {billed}.",
+      "message": "Cannot approve: {what} has only {open} left to bill but this invoice bills {billed}. Another invoice may already have used it."
     }
   ]
 }
