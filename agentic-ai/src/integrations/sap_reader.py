@@ -24,8 +24,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Protocol
 
-import pandas as pd
-
 from .sap_excel.po_history import load_codes_from_env, summarise_history
 from .sap_odata.client import ODataError
 from .sap_odata.config import ODataConfig
