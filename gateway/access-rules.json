@@ -7,6 +7,8 @@
         { "method": "POST", "path": "/api/v1/cases/{id}/approve", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },
         { "method": "POST", "path": "/api/v1/cases/{id}/return", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },
         { "method": "POST", "path": "/api/v1/cases/{id}/reject", "roles": ["AP_APPROVER", "FINANCE_MANAGER"] },
+        { "method": "POST", "path": "/api/v1/notifications/read-all", "roles": ["*"] },
+        { "method": "POST", "path": "/api/v1/notifications/{id}/read", "roles": ["*"] },
         { "method": "GET", "path": "/api/v1/**", "roles": ["*"] }
     ]
 }

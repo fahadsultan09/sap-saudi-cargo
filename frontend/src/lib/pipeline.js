@@ -385,17 +385,26 @@ export function normalizeAgentStep(step) {
   };
 }
 
-export function permissionsFor(caseRow, canProcessRole, canApproveRole) {
+export function permissionsFor(caseRow, canProcessRole, canApproveRole, userId = "") {
   const status = caseRow?.status;
   // Once an approver has approved or sent back, no decision buttons until it is sent for approval again.
   const awaitingDecision = ["READY_FOR_APPROVAL", "PENDING_APPROVAL"].includes(status);
-  const alreadyDecided = status === "RETURNED" || caseRow?.validation?.first_approval?.status === "APPROVED";
+  const first = caseRow?.validation?.first_approval || {};
+  const firstPending = status === "PENDING_APPROVAL" && first.status === "PENDING";
+  const assignedTo = String(first.assigned_to || "").trim();
+  const isAssignee =
+    !assignedTo ||
+    !userId ||
+    assignedTo.toLowerCase() === String(userId).toLowerCase();
+  const canDecideFirst = !firstPending || isAssignee;
+  const alreadyDecided = status === "RETURNED" || first.status === "APPROVED";
   return {
     canEdit: canProcessRole && EDITABLE.includes(status),
     canMarkReviewed: canProcessRole && ["NEEDS_REVIEW", "RETURNED"].includes(status),
     canRerun: canProcessRole && ["NEEDS_REVIEW", "RETURNED", "PROCESSING_ERROR", "READY_FOR_APPROVAL"].includes(status),
-    canApprove: canApproveRole && awaitingDecision,
-    canDecide: canApproveRole && (awaitingDecision || (status === "NEEDS_REVIEW" && !alreadyDecided)),
+    canApprove: canApproveRole && awaitingDecision && canDecideFirst,
+    canDecide: canApproveRole && canDecideFirst && (awaitingDecision || (status === "NEEDS_REVIEW" && !alreadyDecided)),
     isProcessing: PROCESSING.includes(status),
+    firstApprovalAssignee: assignedTo || null,
   };
 }

@@ -56,3 +56,13 @@ export function applyBrandingToDocument(clientConfig) {
 export function getDefaultClientConfig() {
   return DEFAULT_CONFIG;
 }
+
+export async function updateClientBranding(payload) {
+  return apiJson("PUT", "/config/client/branding", payload);
+}
+
+export async function uploadClientLogo(file) {
+  const form = new FormData();
+  form.append("file", file);
+  return apiJson("POST", "/config/client/logo", form);
+}

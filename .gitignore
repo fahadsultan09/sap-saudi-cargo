@@ -146,3 +146,11 @@ document_types.json
 
 # Generated locally by the PDF viewer prepare script
 frontend/webapp/vendor/pdfjs/
+
+# Local temporary media, demo captures, and E2E recording harness
+.tmp-media/
+.tmp-demo/
+e2e-ui/
+docs/*.mp4
+.~*
+*.log

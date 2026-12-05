@@ -6,6 +6,7 @@ changes.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -74,3 +75,10 @@ class ClientProfile(ProfileModel):
 
 def load_profile(folder: Path) -> ClientProfile:
     return ClientProfile.model_validate_json((folder / "client.json").read_text(encoding="utf-8"))
+
+
+def save_profile(folder: Path, profile: ClientProfile) -> None:
+    """Persist client.json (camelCase). Identity and roles stay intact when callers only tweak branding."""
+    path = folder / "client.json"
+    payload = profile.model_dump(by_alias=True, mode="json")
+    path.write_text(json.dumps(payload, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")

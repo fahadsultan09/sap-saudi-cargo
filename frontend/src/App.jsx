@@ -5,6 +5,7 @@ import Home from "./pages/Home";
 import Process from "./pages/Process";
 import Review from "./pages/Review";
 import Desk from "./pages/Desk";
+import Admin from "./pages/Admin";
 import { fetchSession, redirectToLogin, signInUrl } from "./lib/api";
 import { applyBrandingToDocument, fetchClientConfig, getDefaultClientConfig } from "./lib/clientConfig";
 import { APP_COPY } from "./locales/en";
@@ -150,6 +151,19 @@ export default function App() {
           <Route path="process/:caseId" element={<CaseRedirect />} />
           <Route path="process/new" element={<Process showToast={showToast} />} />
           <Route path="upload" element={<Navigate to="/intake" replace />} />
+
+          {/* Admin branding (ADMIN role) */}
+          <Route
+            path="admin"
+            element={
+              <Admin
+                session={session}
+                clientConfig={clientConfig}
+                setClientConfig={setClientConfig}
+                showToast={showToast}
+              />
+            }
+          />
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

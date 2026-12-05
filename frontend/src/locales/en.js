@@ -30,6 +30,7 @@ export const APP_COPY = {
       dashboard: "Dashboard",
       upload: "Upload Invoices",
       invoices: "Invoices",
+      admin: "Branding Admin",
       creditNotes: "Credit Notes",
       reviewQueue: "Review & Exceptions",
     },

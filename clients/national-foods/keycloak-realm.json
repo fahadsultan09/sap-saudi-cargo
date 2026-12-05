@@ -122,6 +122,24 @@
             "groups": [
                 "/Finance Managers"
             ]
+        },
+        {
+            "username": "admin",
+            "firstName": "Portal",
+            "lastName": "Admin",
+            "email": "admin@nfoods.com",
+            "emailVerified": true,
+            "enabled": true,
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "${DEV_PASSWORD_ADMIN}",
+                    "temporary": false
+                }
+            ],
+            "groups": [
+                "/Administrators"
+            ]
         }
     ]
 }

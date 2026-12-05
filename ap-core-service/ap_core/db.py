@@ -93,6 +93,21 @@ def init_db() -> None:
           idempotency_key TEXT NOT NULL UNIQUE, status TEXT NOT NULL, sap_document_number TEXT,
           attempt_count INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS notifications (
+          id TEXT PRIMARY KEY,
+          recipient TEXT NOT NULL,
+          case_id TEXT REFERENCES cases(id),
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL DEFAULT '',
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          read_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_notifications_recipient_unread
+          ON notifications(recipient, read_at, created_at);
+        CREATE INDEX IF NOT EXISTS ix_notifications_case
+          ON notifications(case_id, kind);
         """)
         # Columns added after the first release; CREATE TABLE IF NOT EXISTS does not add them to an existing DB.
         existing = {r["name"] for r in c.execute("PRAGMA table_info(cases)")}

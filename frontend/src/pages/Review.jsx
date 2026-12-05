@@ -211,7 +211,10 @@ export default function Review({ session, clientConfig, showToast }) {
   }, [caseId, load]);
 
   const perms = useMemo(
-    () => (row ? permissionsFor(row, canProcess(session), canApprove(session)) : {}),
+    () =>
+      row
+        ? permissionsFor(row, canProcess(session), canApprove(session), session?.userId || "")
+        : {},
     [row, session]
   );
 
